@@ -1,0 +1,51 @@
+# Python caches and build metadata
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.venv/
+venv/
+
+# Local dependency and vendor directories
+python/.blur-deps/
+python/.test-deps/
+python/research/blur/.venv/
+
+# Build and packaging artifacts
+/build/
+/dist/
+/build-logs/*
+!/build-logs/github-preparation/
+!/build-logs/github-preparation/**
+*.tar.gz
+*.deb
+*.rpm
+*.AppImage
+*.flatpak
+
+# Local source-archive and research binary materials
+python/research/blur/models/*.onnx
+python/research/blur/out/
+python/research/blur/samples/
+
+# Local configuration, logs and secrets
+.gigatool/
+.env
+.env.*
+*.log
+*.pid
+
+# IDE and OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store

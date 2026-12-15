@@ -1,0 +1,66 @@
+"""Плавающая панель минималистичного режима."""
+
+from __future__ import annotations
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk  # noqa: E402
+
+from .widgets import format_duration, record_button
+
+
+class MinimalPanel(Gtk.Box):
+    def __init__(self, on_record, on_exit) -> None:
+        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.add_css_class("floating-panel")
+        self.set_halign(Gtk.Align.END)
+        self.set_valign(Gtk.Align.END)
+        self.set_margin_end(20)
+        self.set_margin_bottom(20)
+        self.set_margin_start(20)
+        self.set_margin_top(20)
+
+        self.record = record_button()
+        self.record.connect("clicked", lambda _button: on_record())
+        self.append(self.record)
+
+        self.indicator = Gtk.Label(label="●")
+        self.indicator.add_css_class("record-indicator")
+        self.indicator.set_visible(False)
+        self.append(self.indicator)
+
+        self.timer = Gtk.Label(label="00:00")
+        self.timer.add_css_class("timer-label")
+        self.append(self.timer)
+
+        self.exit = Gtk.Button.new_from_icon_name("window-close-symbolic")
+        self.exit.set_tooltip_text("Выйти из минималистичного режима (Esc)")
+        self.exit.add_css_class("flat")
+        self.exit.connect("clicked", lambda _button: on_exit())
+        self.append(self.exit)
+
+    def set_recording(self, recording: bool, elapsed: float = 0.0) -> None:
+        self.indicator.set_visible(recording)
+        self.timer.set_text(format_duration(elapsed))
+        if recording:
+            self.record.add_css_class("recording")
+            self.record.set_label("■")
+            self.record.set_tooltip_text("Остановить запись")
+        else:
+            self.record.remove_css_class("recording")
+            self.record.set_label("●")
+            self.record.set_tooltip_text("Начать запись")
+
+    def set_busy(self, busy: bool) -> None:
+        self.record.set_sensitive(not busy)
+
+    def set_adaptive(self, state: str) -> None:
+        spacing = {"large": 10, "medium": 8, "compact": 6, "tiny": 4}.get(state, 10)
+        margin = {"large": 20, "medium": 16, "compact": 12, "tiny": 8}.get(state, 20)
+        self.set_spacing(spacing)
+        self.set_margin_top(margin)
+        self.set_margin_bottom(margin)
+        self.set_margin_start(margin)
+        self.set_margin_end(margin)
+        self.timer.set_visible(state != "tiny")

@@ -1,0 +1,180 @@
+"""Мелкие виджеты и оформление GTK4."""
+
+from __future__ import annotations
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, Gtk  # noqa: E402
+
+CSS = """
+.camera-window { background-color: #0b0b0b; }
+.preview-picture { background-color: #000000; }
+.status-label {
+    background-color: alpha(#000000, 0.62);
+    color: #ffffff;
+    padding: 6px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+}
+.status-label.error { color: #ff8a8a; }
+.bottom-bar, .floating-panel {
+    background-color: alpha(#2b2b2b, 0.88);
+    border: 1px solid alpha(#ffffff, 0.16);
+    border-radius: 18px;
+    padding: 8px 14px;
+    box-shadow: 0 4px 18px alpha(#000000, 0.45);
+}
+.bottom-bar .flat, .floating-panel .flat {
+    background-color: #d9d9d9;
+    color: #1a1a1a;
+    border: 1px solid alpha(#ffffff, 0.35);
+    border-radius: 12px;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 4px 8px;
+    box-shadow: none;
+}
+.bottom-bar .flat:hover, .floating-panel .flat:hover {
+    background-color: #ededed;
+    color: #101010;
+}
+.bottom-bar .flat:active, .floating-panel .flat:active {
+    background-color: #bfbfbf;
+    color: #101010;
+}
+.bottom-bar .flat:disabled, .floating-panel .flat:disabled {
+    background-color: alpha(#d9d9d9, 0.42);
+    color: alpha(#1a1a1a, 0.55);
+    border-color: alpha(#ffffff, 0.12);
+}
+.bottom-bar .flat:focus, .floating-panel .flat:focus {
+    box-shadow: 0 0 0 2px alpha(#ffffff, 0.9);
+}
+.bottom-bar .timer-label, .floating-panel .timer-label,
+.bottom-bar .mic-label, .floating-panel .mic-label {
+    color: #f2f2f2;
+}
+.bottom-bar .record-indicator, .floating-panel .record-indicator {
+    color: #ff6b6b;
+}
+.record-button {
+    min-width: 54px;
+    min-height: 54px;
+    border-radius: 27px;
+    background-color: #c01c28;
+    color: #ffffff;
+    font-size: 22px;
+    padding: 0;
+}
+.content-clip { border-radius: 14px; }
+.minimal-mode .content-clip { border-radius: 16px; }
+.rounded-picture { border-radius: 14px; }
+.size-medium .record-button {
+    min-width: 46px;
+    min-height: 46px;
+    border-radius: 23px;
+    font-size: 18px;
+}
+.size-compact .record-button {
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: 20px;
+    font-size: 16px;
+}
+.size-tiny .record-button {
+    min-width: 34px;
+    min-height: 34px;
+    border-radius: 17px;
+    font-size: 14px;
+}
+.size-medium .bottom-bar { padding: 6px 10px; }
+.size-compact .bottom-bar { padding: 4px 8px; }
+.size-tiny .bottom-bar { padding: 3px 6px; }
+.size-medium .floating-panel { padding: 6px 10px; }
+.size-compact .floating-panel { padding: 4px 8px; }
+.size-tiny .floating-panel { padding: 3px 6px; }
+.size-medium .bottom-bar .flat, .size-medium .floating-panel .flat {
+    min-width: 30px;
+    min-height: 30px;
+    padding: 2px 6px;
+}
+.size-compact .bottom-bar .flat, .size-compact .floating-panel .flat {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 1px 5px;
+}
+.size-tiny .bottom-bar .flat, .size-tiny .floating-panel .flat {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 1px 4px;
+}
+.size-compact .timer-label { font-size: 14px; }
+.size-tiny .timer-label { font-size: 13px; }
+.size-compact .mic-label { font-size: 11px; }
+.record-button:hover { background-color: #e01b24; }
+.record-button:active { background-color: #a51a23; }
+.record-button:disabled { background-color: alpha(#c01c28, 0.45); color: alpha(#ffffff, 0.7); }
+.record-button.recording { background-color: #777777; }
+.record-button.recording:hover { background-color: #8a8a8a; }
+.timer-label { font-size: 16px; font-feature-settings: "tnum"; }
+.record-indicator { color: #ff4d4d; font-size: 18px; }
+.level-bar { min-height: 10px; }
+.mic-label { font-size: 12px; }
+.section-title { font-weight: bold; margin-top: 8px; }
+.hint { font-size: 12px; opacity: 0.7; }
+"""
+
+
+def install_css() -> None:
+    provider = Gtk.CssProvider()
+    provider.load_from_data(CSS.encode("utf-8"))
+    display = Gdk.Display.get_default()
+    if display is not None:
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+
+def format_duration(seconds: float) -> str:
+    total = max(0, int(seconds))
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+    return f"{minutes:02d}:{secs:02d}"
+
+
+def icon_button(icon_name: str, tooltip: str) -> Gtk.Button:
+    button = Gtk.Button.new_from_icon_name(icon_name)
+    button.set_tooltip_text(tooltip)
+    button.add_css_class("flat")
+    return button
+
+
+def record_button() -> Gtk.Button:
+    button = Gtk.Button(label="●")
+    button.add_css_class("record-button")
+    button.set_tooltip_text("Начать запись")
+    return button
+
+
+def level_bar() -> Gtk.LevelBar:
+    bar = Gtk.LevelBar.new_for_interval(0, 1)
+    bar.set_mode(Gtk.LevelBarMode.CONTINUOUS)
+    bar.set_value(0)
+    bar.add_css_class("level-bar")
+    bar.set_size_request(120, 10)
+    bar.set_valign(Gtk.Align.CENTER)
+    bar.set_vexpand(False)
+    return bar
+
+
+def dropdown(labels: list[str]) -> Gtk.DropDown:
+    return Gtk.DropDown.new_from_strings(labels)
+
+
+def section(title: str) -> Gtk.Label:
+    label = Gtk.Label(label=title, xalign=0)
+    label.add_css_class("section-title")
+    return label

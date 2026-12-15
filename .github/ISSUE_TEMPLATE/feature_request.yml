@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest a new capability or improvement for Camera Recorder
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the practical problem first. Do not include secrets, personal data, real recordings or machine-specific paths.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do, and what is missing or inconvenient?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the desired behavior and any alternatives you considered.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment (optional)
+      description: Distribution, desktop, session type, camera type — only anonymized details
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This request does not contain secrets or personal data.
+          required: true

@@ -1,0 +1,66 @@
+{
+  "note": "Модели скачаны 14.12.2026 для исследования размытия фона (версия 0.1.4). sha256 приведён полностью в docs/research-0.1.4-blur.md.",
+  "models": [
+    {
+      "key": "mediapipe-fp32",
+      "file": "mediapipe-selfie-segmentation.onnx",
+      "bytes": 462352,
+      "sha256": "3241ac4ad8aa35bdaf33946776db29f7c283a413aa0b0dacb9483594b4531aad",
+      "title": "MediaPipe Selfie Segmentation (general, 256x256, fp32)",
+      "source_url": "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation/resolve/main/onnx/model.onnx",
+      "origin": "google-ai-edge/mediapipe, конвертация onnx-community",
+      "license": "Apache-2.0",
+      "input": "pixel_values [1,3,256,256] float32, RGB, (x/255-0.5)/0.5",
+      "output": "alphas [1,1,256,256] float32, вероятность человека 0..1"
+    },
+    {
+      "key": "mediapipe-int8",
+      "file": "mediapipe-selfie-segmentation-int8.onnx",
+      "bytes": 223977,
+      "sha256": "9bc3d56b0b1397acbdafb631ab5c7bf14a889c00fbe2018e36503c65a2b65983",
+      "title": "MediaPipe Selfie Segmentation int8 (dynamic quantization)",
+      "source_url": "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation/resolve/main/onnx/model_int8.onnx",
+      "origin": "google-ai-edge/mediapipe, конвертация onnx-community",
+      "license": "Apache-2.0",
+      "input": "pixel_values [1,3,256,256] float32",
+      "output": "alphas [1,1,256,256] float32"
+    },
+    {
+      "key": "modnet-int8",
+      "file": "modnet-portrait-matting-int8.onnx",
+      "bytes": 6632188,
+      "sha256": "92e49898c3e05a6d7a944fc67a8cb87c4aad754ffb6ebd949528c7d1105fee3a",
+      "title": "MODNet photographic portrait matting, int8 (dynamic quantization)",
+      "source_url": "https://huggingface.co/Xenova/modnet/resolve/main/onnx/model_quantized.onnx",
+      "origin": "ZHKKKe/MODNet, конвертация Xenova; исходный репозиторий Apache-2.0",
+      "license": "Apache-2.0",
+      "input": "input [1,3,H,W] float32, H/W кратны 32, RGB, (x/255-0.5)/0.5",
+      "output": "output [1,1,H,W] float32, матовая альфа 0..1"
+    },
+    {
+      "key": "pphumanseg-fp32",
+      "file": "pphumanseg-fp32.onnx",
+      "bytes": 6163938,
+      "sha256": "552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24",
+      "title": "PP-HumanSegV2-Lite (192x192, fp32)",
+      "source_url": "https://huggingface.co/opencv/human_segmentation_pphumanseg/resolve/main/human_segmentation_pphumanseg_2023mar.onnx",
+      "origin": "PaddlePaddle/PaddleHub, порт OpenCV Zoo",
+      "license": "Apache-2.0",
+      "input": "x [1,3,192,192] float32, RGB, (x/255-0.5)/0.5",
+      "output": "save_infer_model/scale_0.tmp_1 [1,2,192,192] float32, softmax(фон, человек)"
+    },
+    {
+      "key": "pphumanseg-int8",
+      "file": "pphumanseg-int8.onnx",
+      "bytes": 1607872,
+      "sha256": "510775a9e23c1a53c34013a2fa3ac1906bfd7b789d55c07e6b49f30bb669007d",
+      "title": "PP-HumanSegV2-Lite int8",
+      "source_url": "https://huggingface.co/opencv/human_segmentation_pphumanseg/resolve/main/human_segmentation_pphumanseg_2023mar_int8.onnx",
+      "origin": "PaddlePaddle/PaddleHub, порт OpenCV Zoo",
+      "license": "Apache-2.0",
+      "input": "x [1,3,192,192] float32",
+      "output": "save_infer_model/scale_0.tmp_1 [1,2,192,192] float32",
+      "warning": "в прототипе даёт почти пустую маску (покрытие 0..0.004) — квантование в int8 ломает модель"
+    }
+  ]
+}

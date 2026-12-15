@@ -1,0 +1,264 @@
+from __future__ import annotations
+
+import os
+import time
+
+import pytest
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import GLib, Gtk  # noqa: E402
+
+from camera_recorder.camera.device import CameraDevice  # noqa: E402
+from camera_recorder.camera.v4l2 import (  # noqa: E402
+    V4L2_CID_FOCUS_ABSOLUTE,
+    V4L2_CID_FOCUS_AUTO,
+    FocusCapabilities,
+    FocusControl,
+)
+from camera_recorder.config import Config  # noqa: E402
+from camera_recorder.ui.settings_window import SettingsWindow  # noqa: E402
+
+pytestmark = [
+    pytest.mark.gui,
+    pytest.mark.skipif(
+        not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")),
+        reason="нужен графический дисплей",
+    ),
+]
+
+
+def auto_control(value: int) -> FocusControl:
+    return FocusControl(V4L2_CID_FOCUS_AUTO, "Focus, Automatic Continuous", 2, 0, 1, 1, 1, 0, value)
+
+
+def manual_control(value: int, minimum: int = 20, maximum: int = 800) -> FocusControl:
+    return FocusControl(
+        V4L2_CID_FOCUS_ABSOLUTE,
+        "Focus, Absolute",
+        1,
+        minimum,
+        maximum,
+        1,
+        minimum,
+        0,
+        value,
+    )
+
+
+class StubMain(Gtk.Window):
+    def __init__(self, blur=(False, "недоступно в тесте"), auto=1, value=300) -> None:
+        super().__init__(title="stub")
+        self.config = Config()
+        self.camera = CameraDevice(id="cam", name="Test Camera", path="/dev/null")
+        self.camera.focus = FocusCapabilities(auto=auto_control(auto), absolute=manual_control(value))
+        self.encoders = []
+        self.audio_devices = []
+        self.calls = []
+        self._blur = blur
+        self._pending_focus = None
+
+    def blur_status(self, force: bool = False):
+        return self._blur
+
+    def set_blur_enabled(self, value):
+        self.calls.append(("blur-enabled", value))
+        return True
+
+    def set_blur_strength(self, value):
+        self.calls.append(("blur", value))
+
+    def set_blur_quality(self, value):
+        self.calls.append(("blur-quality", value))
+
+    def set_focus_auto(self, value):
+        self.calls.append(("auto", value))
+
+    def focus_display_value(self):
+        if self._pending_focus is not None:
+            return self._pending_focus
+        return self.camera.focus.absolute_value
+
+    def set_focus_manual_value(self, value):
+        self._pending_focus = None
+        self.calls.append(("manual-value", value))
+        control = self.camera.focus.absolute
+        if control is not None:
+            self.camera.focus = FocusCapabilities(
+                auto=self.camera.focus.auto,
+                absolute=FocusControl(
+                    control.id,
+                    control.name,
+                    control.kind,
+                    control.minimum,
+                    control.maximum,
+                    control.step,
+                    control.default_value,
+                    control.flags,
+                    int(value),
+                ),
+            )
+
+    def set_focus_manual_percent(self, value):
+        self.calls.append(("manual", value))
+
+
+def _pump(duration: float = 0.3) -> None:
+    context = GLib.MainContext.default()
+    end = time.monotonic() + duration
+    while time.monotonic() < end:
+        while context.pending():
+            context.iteration(False)
+        time.sleep(0.01)
+
+
+def _make(stub: StubMain):
+    try:
+        Gtk.init()
+    except Exception:
+        pass
+    stub.present()
+    settings = SettingsWindow(stub)
+    settings.present()
+    _pump(0.25)
+    return settings
+
+
+def test_blur_switch_is_sensitive_when_dependencies_are_available():
+    stub = StubMain(blur=(True, "модель mediapipe.onnx, OpenCV DNN 5.1.0"))
+    settings = _make(stub)
+    try:
+        assert settings.blur_enabled.get_sensitive() is True
+        assert "Доступно" in settings.blur_status.get_text()
+        assert "OpenCV DNN" in settings.blur_status.get_text()
+        settings.blur_enabled.set_active(True)
+        _pump(0.1)
+        assert ("blur-enabled", True) in stub.calls
+    finally:
+        settings.destroy()
+        stub.destroy()
+        _pump(0.1)
+
+
+def test_blur_switch_is_insensitive_and_shows_reason_when_unavailable():
+    stub = StubMain(blur=(False, "не установлены OpenCV и ONNX Runtime"))
+    settings = _make(stub)
+    try:
+        assert settings.blur_enabled.get_sensitive() is False
+        assert "Недоступно" in settings.blur_status.get_text()
+        assert "OpenCV" in settings.blur_status.get_text()
+    finally:
+        settings.destroy()
+        stub.destroy()
+        _pump(0.1)
+
+
+def test_blur_switch_state_updates_on_refresh():
+    stub = StubMain(blur=(False, "модель не найдена"))
+    settings = _make(stub)
+    try:
+        assert settings.blur_enabled.get_sensitive() is False
+        stub._blur = (True, "модель mediapipe.onnx, OpenCV DNN")
+        settings.refresh()
+        _pump(0.1)
+        assert settings.blur_enabled.get_sensitive() is True
+        assert "Доступно" in settings.blur_status.get_text()
+        stub._blur = (False, "модель повреждена")
+        settings.refresh()
+        _pump(0.1)
+        assert settings.blur_enabled.get_sensitive() is False
+        assert "повреждена" in settings.blur_status.get_text()
+    finally:
+        settings.destroy()
+        stub.destroy()
+        _pump(0.1)
+
+
+def test_manual_focus_is_disabled_while_autofocus_is_on():
+    stub = StubMain(auto=1, value=300)
+    settings = _make(stub)
+    try:
+        assert settings.focus_scale.get_sensitive() is False
+        assert settings.focus_scale.get_value() == 300
+        assert "автофокус включён" in settings.focus_status.get_text()
+        stub.camera.focus = FocusCapabilities(
+            auto=auto_control(0), absolute=manual_control(300)
+        )
+        settings.refresh()
+        _pump(0.1)
+        assert settings.focus_scale.get_sensitive() is True
+        settings.focus_scale.set_value(600)
+        _pump(0.1)
+        assert ("manual-value", 600) in stub.calls
+    finally:
+        settings.destroy()
+        stub.destroy()
+        _pump(0.1)
+
+
+def test_manual_focus_slider_range_and_value_follow_camera():
+    stub = StubMain(auto=0, value=300)
+    settings = _make(stub)
+    try:
+        adjustment = settings.focus_scale.get_adjustment()
+        assert adjustment.get_lower() == 20
+        assert adjustment.get_upper() == 800
+        assert settings.focus_scale.get_value() == 300
+        stub.camera.focus = FocusCapabilities(
+            auto=auto_control(0), absolute=manual_control(123, minimum=10, maximum=500)
+        )
+        settings.refresh()
+        _pump(0.1)
+        adjustment = settings.focus_scale.get_adjustment()
+        assert adjustment.get_lower() == 10
+        assert adjustment.get_upper() == 500
+        assert settings.focus_scale.get_value() == 123
+    finally:
+        settings.destroy()
+        stub.destroy()
+        _pump(0.1)
+
+
+def test_manual_focus_slider_keeps_pending_value_during_request():
+    stub = StubMain(auto=0, value=300)
+    stub._pending_focus = 650
+    settings = _make(stub)
+    try:
+        assert settings.focus_scale.get_value() == 650
+    finally:
+        settings.destroy()
+        stub.destroy()
+        _pump(0.1)
+
+
+def test_manual_focus_slider_shows_value_read_back_after_v4l2():
+    stub = StubMain(auto=0, value=300)
+    settings = _make(stub)
+    try:
+        settings.focus_scale.set_value(400)
+        _pump(0.1)
+        assert ("manual-value", 400) in stub.calls
+        assert stub.camera.focus.absolute_value == 400
+        stub._pending_focus = None
+        settings.refresh()
+        _pump(0.1)
+        assert settings.focus_scale.get_value() == 400
+    finally:
+        settings.destroy()
+        stub.destroy()
+        _pump(0.1)
+
+
+def test_focus_controls_absent_for_camera_without_v4l2_focus():
+    stub = StubMain(auto=0, value=300)
+    stub.camera.focus = FocusCapabilities()
+    settings = _make(stub)
+    try:
+        assert settings.focus_auto.get_sensitive() is False
+        assert settings.focus_scale.get_sensitive() is False
+        assert "нет" in settings.focus_status.get_text()
+    finally:
+        settings.destroy()
+        stub.destroy()
+        _pump(0.1)

@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install GTK4, GStreamer, V4L2 userspace and test packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3 python3-gi python3-gi-cairo python3-pytest \
+            gir1.2-gtk-4.0 gir1.2-gstreamer-1.0 \
+            gstreamer1.0-tools gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+            gstreamer1.0-plugins-ugly gstreamer1.0-libav \
+            libv4l-0 desktop-file-utils xvfb
+
+      - name: Check Python syntax
+        run: |
+          python3 -m compileall -q python/camera_recorder python/tests python/scripts
+          sh -n python/scripts/build-all.sh python/scripts/build-flatpak.sh
+          desktop-file-validate python/data/camera-recorder.desktop
+
+      - name: Check repository structure and metadata
+        run: python3 python/scripts/check_repo.py
+
+      - name: Check Python, GTK and GStreamer imports
+        run: |
+          python3 - <<'PY'
+          import gi
+          gi.require_version("Gtk", "4.0")
+          gi.require_version("Gst", "1.0")
+          from gi.repository import Gst, Gtk
+          Gst.init(None)
+          assert Gtk.get_major_version() == 4, "GTK4 is not available"
+          for name in ("videotestsrc", "videoconvert", "mp4mux", "h264parse"):
+              assert Gst.ElementFactory.find(name), f"missing GStreamer element: {name}"
+          print("PyGObject", gi.__version__, "GTK", Gtk.get_major_version(), Gtk.get_minor_version())
+          print("GStreamer", Gst.version_string())
+          PY
+
+      - name: Run tests under a virtual X display
+        run: xvfb-run -a python3 -m pytest -q
+
+      - name: Check CLI version
+        working-directory: python
+        run: python3 -m camera_recorder --version

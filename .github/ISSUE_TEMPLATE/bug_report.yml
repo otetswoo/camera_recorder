@@ -1,0 +1,67 @@
+name: Bug report
+description: Report a reproducible problem with Camera Recorder
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include secrets, personal recordings, private logs, local user names, serial numbers or device paths. Use synthetic or redacted material. Security issues must follow SECURITY.md instead of public issues.
+  - type: input
+    id: version
+    attributes:
+      label: Camera Recorder version
+      description: Output of `python3 -m camera_recorder --version` or package version
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Distribution, desktop, session type (Wayland/X11), Python, GTK and GStreamer versions (anonymized)
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation method
+      options:
+        - Running from source
+        - RPM package
+        - DEB package
+        - AppImage
+        - Flatpak
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Problem description
+      description: What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the application with ...
+        2. Select ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics (redacted)
+      description: Output of `--diagnostics` or `--list-devices` with personal data and device serials removed
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I removed personal data, secrets, local paths and device serial numbers from this report.
+          required: true

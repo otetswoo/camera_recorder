@@ -1,0 +1,416 @@
+"""Полный pipeline записи: захват, предпросмотр, звук и MP4 в одном графе."""
+
+from __future__ import annotations
+
+import logging
+import os
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gst", "1.0")
+gi.require_version("GstApp", "1.0")
+from gi.repository import GLib, Gst  # noqa: E402
+
+try:
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk  # noqa: E402
+except (ImportError, ValueError):  # pragma: no cover
+    Gdk = None
+
+from ..audio.devices import AudioDevice
+from ..audio.recording import AudioBranch, build_audio_branch
+from ..camera.device import CameraDevice
+from ..effects.background_blur import BackgroundBlurWorker, BlurSettings
+from ..utils.paths import (
+    free_space_bytes,
+    human_bytes,
+    part_path_for,
+    recording_file_name,
+    unique_path,
+)
+from .encoders import EncoderInfo, clamp_bitrate
+from .pipeline import PipelineError, add_all, caps, ensure_gst, make
+from .profiles import ModePlan
+
+log = logging.getLogger(__name__)
+
+MIN_FREE_SPACE = 200 * 1024 * 1024
+FINALIZE_TIMEOUT = 15.0
+
+
+class RecordingPipelineError(RuntimeError):
+    pass
+
+
+@dataclass
+class SessionOptions:
+    encoder: EncoderInfo
+    bitrate_kbps: int
+    output_dir: Path
+    audio_device: AudioDevice | None = None
+    audio_gain: int = 100
+    blur: BlurSettings | None = None
+
+
+class RecordingPipeline:
+    """Собирает весь граф до PLAYING: так mp4mux получает caps обеих ветвей."""
+
+    def __init__(
+        self,
+        camera: CameraDevice,
+        mode: ModePlan,
+        options: SessionOptions,
+        *,
+        test_pattern: bool = False,
+        on_error=None,
+    ) -> None:
+        ensure_gst()
+        self.camera = camera
+        self.mode = mode
+        self.options = options
+        self.test_pattern = test_pattern
+        self.on_error = on_error
+        self.level_callback = None
+        self.worker: BackgroundBlurWorker | None = None
+        self.audio: AudioBranch | None = None
+        self.audio_active = False
+        self._stopping = False
+        self._bus = None
+        self._eos_event = threading.Event()
+        self._bus_error: str | None = None
+        self._bus_lock = threading.Lock()
+        self._paintable = None
+        self._texture = None
+        self.preview_sink = None
+        self._started = 0.0
+        self.pipeline = Gst.Pipeline.new("camera-recording")
+        self.output_dir = options.output_dir.expanduser()
+        self._prepare_output()
+        self.bitrate = clamp_bitrate(options.encoder.factory, options.bitrate_kbps)
+        try:
+            self._build()
+        except Exception:
+            self.pipeline.set_state(Gst.State.NULL)
+            raise
+
+    def _prepare_output(self) -> None:
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        free = free_space_bytes(self.output_dir)
+        if free is not None and free < MIN_FREE_SPACE:
+            raise RecordingPipelineError(
+                f"Недостаточно свободного места в {self.output_dir}: доступно {human_bytes(free)}"
+            )
+        self.final_path = unique_path(self.output_dir, recording_file_name())
+        self.part_path = part_path_for(self.final_path)
+
+    # ------------------------------------------------------------------ build
+    def _build(self) -> None:
+        elements: list[Gst.Element] = []
+        if self.test_pattern:
+            source = make("videotestsrc", "camera-source", is_live=True, pattern="smpte")
+            media = "video/x-raw"
+        else:
+            source = make("v4l2src", "camera-source", device=self.camera.path, do_timestamp=True)
+            media = "image/jpeg" if self.mode.mjpeg else "video/x-raw"
+        elements.append(source)
+        elements.append(
+            make(
+                "capsfilter",
+                "capture-caps",
+                caps=caps(
+                    f"{media},width={self.mode.width},height={self.mode.height},"
+                    f"framerate={self.mode.capture_fps}/1"
+                ),
+            )
+        )
+        if self.mode.mjpeg:
+            elements.append(make("jpegdec", "jpeg-decoder"))
+        elements.append(make("videoconvert", "capture-convert"))
+        if self.mode.target_fps != self.mode.capture_fps:
+            elements.append(make("videorate", "capture-rate"))
+            elements.append(
+                make(
+                    "capsfilter",
+                    "capture-rate-caps",
+                    caps=caps(f"video/x-raw,framerate={self.mode.target_fps}/1"),
+                )
+            )
+
+        if self.options.blur is not None and self.options.blur.enabled:
+            appsink = make(
+                "appsink",
+                "blur-sink",
+                emit_signals=False,
+                max_buffers=2,
+                drop=True,
+                sync=False,
+                caps=caps(
+                    f"video/x-raw,format=BGR,width={self.mode.width},"
+                    f"height={self.mode.height},framerate={self.mode.target_fps}/1"
+                ),
+            )
+            elements.append(appsink)
+            add_all(self.pipeline, elements)
+            self._link(elements)
+            appsrc = make(
+                "appsrc",
+                "blur-src",
+                is_live=True,
+                format=Gst.Format.TIME,
+                do_timestamp=False,
+                block=False,
+                max_bytes=self.mode.width * self.mode.height * 3 * 2,
+                caps=caps(
+                    f"video/x-raw,format=BGR,width={self.mode.width},"
+                    f"height={self.mode.height},framerate={self.mode.target_fps}/1"
+                ),
+            )
+            tee = make("tee", "camera-tee")
+            tee_elements = [appsrc, make("videoconvert", "blur-convert"), tee]
+            add_all(self.pipeline, tee_elements)
+            self._link(tee_elements)
+            self.worker = BackgroundBlurWorker(
+                appsink,
+                appsrc,
+                self.mode.width,
+                self.mode.height,
+                self.mode.target_fps,
+                self.options.blur,
+            )
+        else:
+            tee = make("tee", "camera-tee")
+            elements.append(tee)
+            add_all(self.pipeline, elements)
+            self._link(elements)
+        self.tee = tee
+
+        # --- предпросмотр ------------------------------------------------
+        preview_elements = [
+            make(
+                "queue",
+                "preview-queue",
+                max_size_buffers=2,
+                max_size_bytes=0,
+                max_size_time=0,
+                leaky=2,
+            ),
+            make("videoconvert", "preview-convert"),
+            self._create_preview_sink(),
+        ]
+        add_all(self.pipeline, preview_elements)
+        self._link([tee, *preview_elements])
+
+        # --- видеоветвь записи -------------------------------------------
+        queue = make(
+            "queue",
+            "record-queue",
+            max_size_buffers=4,
+            max_size_bytes=0,
+            max_size_time=0,
+            leaky=0,
+        )
+        convert = make("videoconvert", "record-convert")
+        encoder = make(self.options.encoder.factory, "record-encoder")
+        if encoder.find_property("bitrate") is not None:
+            encoder.set_property("bitrate", self.bitrate)
+        parser = make(self.options.encoder.parser, "record-parser")
+        mux = make("mp4mux", "record-mux")
+        filesink = make("filesink", "record-file")
+        filesink.set_property("location", str(self.part_path))
+        filesink.set_property("sync", False)
+        filesink.set_property("async", False)
+        record_elements = [queue, convert, encoder, parser, mux, filesink]
+        add_all(self.pipeline, record_elements)
+        self._link([tee, queue, convert, encoder, parser])
+
+        video_pad = mux.request_pad_simple("video_%u")
+        if video_pad is None or parser.get_static_pad("src").link(video_pad) != Gst.PadLinkReturn.OK:
+            raise RecordingPipelineError("не удалось подключить видео к mp4mux")
+        if not mux.link(filesink):
+            raise RecordingPipelineError("не удалось подключить файл записи")
+        self.mux = mux
+        self.filesink = filesink
+
+        # --- звук ---------------------------------------------------------
+        if self.options.audio_device is not None:
+            try:
+                self.audio = build_audio_branch(
+                    self.pipeline,
+                    self.options.audio_device,
+                    self.options.audio_gain,
+                    mux,
+                )
+                self.audio_active = True
+            except Exception as error:  # noqa: BLE001 - видео важнее
+                log.warning("аудиоветка не создана, запись без звука: %s", error)
+                self.audio = None
+                self.audio_active = False
+
+        self._setup_bus()
+
+    def _link(self, elements: list[Gst.Element]) -> None:
+        for left, right in zip(elements, elements[1:]):
+            if not left.link(right):
+                raise RecordingPipelineError(
+                    f"не удалось связать {left.get_name()} → {right.get_name()}"
+                )
+
+    def _create_preview_sink(self) -> Gst.Element:
+        requested = os.environ.get("CAMERA_RECORDER_PREVIEW_SINK", "paintable")
+        sink = None
+        if requested != "appsink":
+            sink = Gst.ElementFactory.make("gtk4paintablesink", "preview-sink")
+        if sink is not None:
+            sink.set_property("async", False)
+            sink.set_property("sync", False)
+            self._paintable = sink.get_property("paintable")
+            self.preview_sink = sink
+            return sink
+        log.warning("gtk4paintablesink недоступен, запись с резервным appsink")
+        sink = make(
+            "appsink",
+            "preview-sink",
+            emit_signals=True,
+            max_buffers=2,
+            drop=True,
+            sync=False,
+            caps=caps("video/x-raw,format=RGBA"),
+        )
+        sink.set_property("async", False)
+        sink.connect("new-sample", self._on_new_sample)
+        return sink
+
+    def _setup_bus(self) -> None:
+        # Синхронный обработчик работает и без GLib MainLoop (важно для
+        # остановки из фонового потока) и не конкурирует с timed_pop_filtered.
+        self._bus = self.pipeline.get_bus()
+        self._bus.set_sync_handler(self._on_bus_message)
+
+    def _on_bus_message(self, _bus, message):
+        if message.type == Gst.MessageType.EOS:
+            self._eos_event.set()
+        elif message.type == Gst.MessageType.ERROR:
+            error, debug = message.parse_error()
+            with self._bus_lock:
+                self._bus_error = error.message
+            self._eos_event.set()
+            log.error("ошибка записи: %s (%s)", error.message, debug)
+            if not self._stopping and self.on_error is not None:
+                GLib.idle_add(self.on_error, f"Ошибка записи: {error.message}")
+        elif message.type == Gst.MessageType.ELEMENT:
+            structure = message.get_structure()
+            if structure is not None and structure.get_name() == "level" and self.level_callback is not None:
+                try:
+                    peak = structure.get_value("peak")
+                    if not isinstance(peak, (list, tuple)):
+                        peak = [peak]
+                    peaks = [float(value) for value in peak]
+                    GLib.idle_add(self.level_callback, peaks)
+                except Exception as error:  # noqa: BLE001
+                    log.debug("level: %s", error)
+        return Gst.BusSyncReply.PASS
+
+    # ------------------------------------------------------------------ state
+    def start(self) -> None:
+        self._eos_event.clear()
+        with self._bus_lock:
+            self._bus_error = None
+        if self.worker is not None:
+            self.worker.start()
+        result = self.pipeline.set_state(Gst.State.PLAYING)
+        if result == Gst.StateChangeReturn.FAILURE:
+            self.stop()
+            raise RecordingPipelineError("не удалось запустить запись")
+        if result == Gst.StateChangeReturn.ASYNC:
+            # Дожидаемся PLAYING до отправки EOS, иначе очень короткая запись
+            # может потерять EOS во время preroll.
+            self.pipeline.get_state(5 * Gst.SECOND)
+        self._started = time.monotonic()
+        log.info(
+            "запись: %s, %s, %s, %d Кбит/с, звук=%s%s",
+            self.final_path,
+            self.options.encoder.factory,
+            self.mode.label,
+            self.bitrate,
+            "да" if self.audio_active else "нет",
+            ", размытие" if self.worker else "",
+        )
+
+    def stop(self, timeout: float = FINALIZE_TIMEOUT) -> Path:
+        if self._stopping:
+            return self.final_path
+        self._stopping = True
+        self._eos_event.clear()
+        self.pipeline.send_event(Gst.Event.new_eos())
+        completed = self._eos_event.wait(timeout)
+        with self._bus_lock:
+            error_message = self._bus_error
+        self.pipeline.set_state(Gst.State.NULL)
+        if self.worker is not None:
+            self.worker.stop()
+        if not completed and error_message is None:
+            error_message = "запись не завершилась за отведённое время"
+        if not self.part_path.exists():
+            raise RecordingPipelineError(error_message or "файл записи не создан")
+        size = self.part_path.stat().st_size
+        if size == 0:
+            self.part_path.unlink(missing_ok=True)
+            raise RecordingPipelineError(error_message or "файл записи пуст")
+        if error_message:
+            raise RecordingPipelineError(error_message)
+        self.part_path.replace(self.final_path)
+        log.info("запись завершена: %s (%d байт)", self.final_path, size)
+        return self.final_path
+
+    def abort(self) -> None:
+        self._stopping = True
+        self.pipeline.set_state(Gst.State.NULL)
+        if self.worker is not None:
+            self.worker.stop()
+        self.part_path.unlink(missing_ok=True)
+
+    @property
+    def elapsed(self) -> float:
+        return max(0.0, time.monotonic() - self._started) if self._started else 0.0
+
+    @property
+    def output_path(self) -> Path:
+        return self.final_path
+
+    def paintable(self):
+        if self.preview_sink is not None:
+            try:
+                return self.preview_sink.get_property("paintable")
+            except Exception:  # noqa: BLE001
+                pass
+        return self._texture or self._paintable
+
+    def _on_new_sample(self, sink) -> Gst.FlowReturn:
+        try:
+            sample = sink.pull_sample()
+            if sample is None:
+                return Gst.FlowReturn.OK
+            buffer = sample.get_buffer()
+            sample_caps = sample.get_caps()
+            structure = sample_caps.get_structure(0)
+            width = int(structure.get_value("width"))
+            height = int(structure.get_value("height"))
+            success, info = buffer.map(Gst.MapFlags.READ)
+            if not success:
+                return Gst.FlowReturn.OK
+            try:
+                data = bytes(info.data)
+            finally:
+                buffer.unmap(info)
+            if Gdk is None:
+                return Gst.FlowReturn.OK
+            self._texture = Gdk.MemoryTexture.new(
+                width, height, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(data), width * 4
+            )
+        except Exception as error:  # noqa: BLE001
+            log.debug("appsink записи: %s", error)
+        return Gst.FlowReturn.OK

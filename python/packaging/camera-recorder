@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+SELF=$(readlink -f "$0")
+BASE=$(dirname "$SELF")
+
+if [ -n "${APPDIR:-}" ] && [ -d "$APPDIR/usr/share/camera-recorder/camera_recorder" ]; then
+    APP="$APPDIR/usr/share/camera-recorder"
+elif [ -d "$BASE/../share/camera-recorder/camera_recorder" ]; then
+    APP=$(readlink -f "$BASE/../share/camera-recorder")
+else
+    APP="/usr/share/camera-recorder"
+fi
+
+export PYTHONPATH="$APP${PYTHONPATH:+:$PYTHONPATH}"
+export CAMERA_RECORDER_MODELS="$APP/models"
+exec python3 -m camera_recorder "$@"

@@ -1,0 +1,35 @@
+app-id: org.camera_recorder.CameraRecorder
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+command: camera-recorder
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=session-bus
+  - --device=dri
+  # V4L2: Flatpak не предоставляет отдельного разрешения на /dev/video*,
+  # поэтому используется device=all. Это широкое разрешение; подробности
+  # и ограничения описаны в README.md этого каталога.
+  - --device=all
+  - --socket=pulseaudio
+  - --filesystem=xdg-videos
+  - --talk-name=org.freedesktop.portal.Desktop
+  - --env=PYTHONPATH=/app/share/camera-recorder
+  - --env=CAMERA_RECORDER_MODELS=/app/share/camera-recorder/models
+
+modules:
+  - name: camera-recorder
+    buildsystem: simple
+    sources:
+      - type: dir
+        path: ../..
+    build-commands:
+      - install -d /app/share/camera-recorder /app/bin
+      - cp -a camera_recorder models data docs README.md /app/share/camera-recorder/
+      - install -m755 packaging/camera-recorder /app/bin/camera-recorder
+      - install -d /app/share/applications /app/share/icons/hicolor/scalable/apps
+      - install -m644 data/camera-recorder.desktop /app/share/applications/camera-recorder.desktop
+      - install -m644 data/camera-recorder.svg /app/share/icons/hicolor/scalable/apps/camera-recorder.svg
