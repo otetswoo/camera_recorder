@@ -61,7 +61,14 @@ The application uses standard GTK4/GDK APIs and does not force `GDK_BACKEND`; GD
 
 ### Installation
 
-No binary releases or remote package repository are published in GitHub Releases. Build from the source tree or use the locally built packages described in [Building from source and packages](#building-from-source-and-packages).
+Version **0.3.0** is published in [GitHub Releases](https://github.com/otetswoo/camera_recorder/releases/tag/0.3.0). The release provides x86_64 packages:
+
+- [RPM package](https://github.com/otetswoo/camera_recorder/releases/download/0.3.0/camera-recorder-0.3.0-alt5.x86_64.rpm)
+- [DEB package](https://github.com/otetswoo/camera_recorder/releases/download/0.3.0/camera-recorder_0.3.0_amd64.deb)
+- [Flatpak bundle](https://github.com/otetswoo/camera_recorder/releases/download/0.3.0/camera-recorder-0.3.0.flatpak)
+- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/0.3.0/camera-recorder-0.3.0-x86_64.AppImage)
+
+No remote package repository is provided; you can also build the packages from the source tree as described in [Building from source and packages](#building-from-source-and-packages).
 
 On ALT Linux, install the system dependencies as administrator. Use `sudo` if it is configured, or run the same package-manager command as root (for example after `su -`):
 
@@ -71,11 +78,11 @@ sudo apt-get install python3 python3-module-pygobject3 libgtk4 libgtk4-gir \
   gst-plugins-good1.0 gst-plugins-bad1.0 gst-plugins-ugly1.0 gst-libav gst-plugin-gtk4
 ```
 
-For background blur, also install `python3-module-numpy` and `python3-module-opencv`. After building a package locally, install the RPM with ALT's package manager (`apt-get` or `epm`) using administrator rights.
+For background blur, also install `python3-module-numpy` and `python3-module-opencv`. After downloading or building the RPM, install it with ALT's package manager (`apt-get` or `epm`) using administrator rights.
 
-For Debian/Ubuntu, install the Python, GTK4 and GStreamer dependencies listed above; install `gstreamer1.0-gtk4` for the faster preview path and `python3-numpy`/`python3-opencv` if you want background blur. Install a locally built `.deb` with `apt` or `dpkg` using administrator rights. The `.deb` package targets these base/GStreamer dependencies and does not require a GNOME or KDE desktop package; it has not been verified on a Debian/Ubuntu system in this test environment.
+For Debian/Ubuntu, install the Python, GTK4 and GStreamer dependencies listed above; install `gstreamer1.0-gtk4` for the faster preview path and `python3-numpy`/`python3-opencv` if you want background blur. Install the downloaded or locally built `.deb` with `apt` or `dpkg` using administrator rights. The `.deb` package targets these base/GStreamer dependencies and does not require a GNOME or KDE desktop package; it has not been verified on a Debian/Ubuntu system in this test environment.
 
-To install a locally built Flatpak bundle for the current user:
+To install the Flatpak bundle from the release or a local build for the current user:
 
 ```sh
 flatpak install --user dist/camera-recorder-0.3.0.flatpak
@@ -84,8 +91,8 @@ flatpak install --user dist/camera-recorder-0.3.0.flatpak
 An AppImage can be made executable and started directly:
 
 ```sh
-chmod +x dist/camera-recorder-0.3.0-x86_64.AppImage
-./dist/camera-recorder-0.3.0-x86_64.AppImage
+chmod +x camera-recorder-0.3.0-x86_64.AppImage
+./camera-recorder-0.3.0-x86_64.AppImage
 ```
 
 The AppImage is **not fully self-contained**: it uses the system Python, PyGObject/GIR typelibs, GTK4 and GStreamer stack. The required system dependencies must be installed on the target machine; on a minimal system without GTK4, use the RPM, DEB or Flatpak instead.
@@ -178,7 +185,7 @@ CI runs syntax checks, repository structure checks, `pytest` and a headless GUI 
 
 ### Limitations
 
-- Version 0.3.0 is not a final release; no GitHub Release or binary package asset is published.
+- The published GitHub Release 0.3.0 contains x86_64 packages; other architectures and distributions are not covered by those assets.
 - Native Xorg (without XWayland), KDE Plasma, XFCE4 and ALT Education 11.2 are not verified in the available test environment. Their compatibility is addressed in the source and package metadata, but they remain untested until tested on the target machines.
 - Visual background-blur verification with a person in frame has not been performed.
 - Actual mouse dragging of the minimalist window in GNOME Wayland is not automated; unit tests cover the `Gdk.Toplevel.begin_move` predicate and call path. Manual resizing across all adaptive ranges and the `tiny` state were not tested with a mouse; outer window corners depend on the compositor.
@@ -204,6 +211,7 @@ Documentation and development references:
 - [python/docs/report-0.2.4.md](python/docs/report-0.2.4.md) — 0.2.4 verification report
 - [python/docs/report-0.2.3.md](python/docs/report-0.2.3.md) — 0.2.3 report
 - [CHANGELOG.md](CHANGELOG.md) — version history
+- [GitHub Releases](https://github.com/otetswoo/camera_recorder/releases/tag/0.3.0) — published 0.3.0 packages
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development rules
 - [SECURITY.md](SECURITY.md) — vulnerability reporting
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — third-party notices
@@ -263,7 +271,14 @@ Camera Recorder — приложение для Linux для предпросм�
 
 ### Установка
 
-Бинарные релизы и удалённый репозиторий пакетов в GitHub Releases не публикуются. Соберите приложение из исходников или используйте локально собранные пакеты, описанные в разделе [Сборка из исходников и пакеты](#сборка-из-исходников-и-пакеты).
+Версия **0.3.0** опубликована в [GitHub Releases](https://github.com/otetswoo/camera_recorder/releases/tag/0.3.0). В релизе доступны пакеты для x86_64:
+
+- [RPM-пакет](https://github.com/otetswoo/camera_recorder/releases/download/0.3.0/camera-recorder-0.3.0-alt5.x86_64.rpm)
+- [DEB-пакет](https://github.com/otetswoo/camera_recorder/releases/download/0.3.0/camera-recorder_0.3.0_amd64.deb)
+- [Flatpak-пакет](https://github.com/otetswoo/camera_recorder/releases/download/0.3.0/camera-recorder-0.3.0.flatpak)
+- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/0.3.0/camera-recorder-0.3.0-x86_64.AppImage)
+
+Удалённый репозиторий пакетов не предоставляется; пакеты также можно собрать из исходников, как описано в разделе [Сборка из исходников и пакеты](#сборка-из-исходников-и-пакеты).
 
 В ALT Linux установите системные зависимости с правами администратора. Используйте `sudo`, если он настроен, или выполните ту же команду пакетного менеджера от root (например, после `su -`):
 
@@ -273,11 +288,11 @@ sudo apt-get install python3 python3-module-pygobject3 libgtk4 libgtk4-gir \
   gst-plugins-good1.0 gst-plugins-bad1.0 gst-plugins-ugly1.0 gst-libav gst-plugin-gtk4
 ```
 
-Для размытия фона дополнительно установите `python3-module-numpy` и `python3-module-opencv`. После локальной сборки установите RPM штатным пакетным менеджером ALT (`apt-get` или `epm`) с правами администратора.
+Для размытия фона дополнительно установите `python3-module-numpy` и `python3-module-opencv`. После загрузки или сборки RPM установите его штатным пакетным менеджером ALT (`apt-get` или `epm`) с правами администратора.
 
-Для Debian/Ubuntu установите перечисленные выше зависимости Python, GTK4 и GStreamer; для более быстрого предпросмотра установите `gstreamer1.0-gtk4`, а для размытия фона — `python3-numpy` и `python3-opencv`. Локально собранный `.deb` устанавливайте через `apt` или `dpkg` с правами администратора. Пакет `.deb` рассчитан на указанные базовые зависимости и плагины GStreamer и не требует пакетов рабочего стола GNOME или KDE; в данной тестовой среде он не проверялся на Debian/Ubuntu.
+Для Debian/Ubuntu установите перечисленные выше зависимости Python, GTK4 и GStreamer; для более быстрого предпросмотра установите `gstreamer1.0-gtk4`, а для размытия фона — `python3-numpy` и `python3-opencv`. Загруженный или локально собранный `.deb` устанавливайте через `apt` или `dpkg` с правами администратора. Пакет `.deb` рассчитан на указанные базовые зависимости и плагины GStreamer и не требует пакетов рабочего стола GNOME или KDE; в данной тестовой среде он не проверялся на Debian/Ubuntu.
 
-Чтобы установить локально собранный Flatpak для текущего пользователя:
+Чтобы установить Flatpak-пакет из релиза или локальной сборки для текущего пользователя:
 
 ```sh
 flatpak install --user dist/camera-recorder-0.3.0.flatpak
@@ -286,8 +301,8 @@ flatpak install --user dist/camera-recorder-0.3.0.flatpak
 AppImage можно сделать исполняемым и запустить напрямую:
 
 ```sh
-chmod +x dist/camera-recorder-0.3.0-x86_64.AppImage
-./dist/camera-recorder-0.3.0-x86_64.AppImage
+chmod +x camera-recorder-0.3.0-x86_64.AppImage
+./camera-recorder-0.3.0-x86_64.AppImage
 ```
 
 AppImage **не является полностью автономным**: он использует системный стек Python, PyGObject/GIR, GTK4 и GStreamer. Необходимые системные зависимости должны быть установлены на целевой машине; на минимальной системе без GTK4 используйте RPM, DEB или Flatpak.
@@ -380,7 +395,7 @@ CI выполняет проверку синтаксиса, проверку с
 
 ### Ограничения
 
-- Версия 0.3.0 не является окончательным релизом; GitHub Release и бинарные артефакты не опубликованы.
+- В опубликованном GitHub Release 0.3.0 содержатся пакеты для x86_64; другие архитектуры и дистрибутивы этими файлами не охвачены.
 - Нативные Xorg (без XWayland), KDE Plasma, XFCE4 и ALT Education 11.2 не проверялись в доступной тестовой среде. Совместимость учитывается в коде и метаданных пакетов, но остаётся непроверенной до испытаний на целевых машинах.
 - Визуальная проверка размытия фона с человеком в кадре не проводилась.
 - Фактическое перетаскивание минималистичного окна мышью в GNOME Wayland не автоматизировано; модульные тесты проверяют предикат и вызов `Gdk.Toplevel.begin_move`. Ручное изменение размера окна во всех адаптивных диапазонах и состояние `tiny` не проверялись мышью; внешние углы окна зависят от композитора.
@@ -406,6 +421,7 @@ CI выполняет проверку синтаксиса, проверку с
 - [python/docs/report-0.2.4.md](python/docs/report-0.2.4.md) — отчёт о проверке 0.2.4
 - [python/docs/report-0.2.3.md](python/docs/report-0.2.3.md) — отчёт 0.2.3
 - [CHANGELOG.md](CHANGELOG.md) — история версий
+- [GitHub Releases](https://github.com/otetswoo/camera_recorder/releases/tag/0.3.0) — опубликованные пакеты 0.3.0
 - [CONTRIBUTING.md](CONTRIBUTING.md) — правила разработки
 - [SECURITY.md](SECURITY.md) — сообщение об уязвимостях
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — уведомления о сторонних компонентах
