@@ -43,9 +43,17 @@ ELEMENTS = (
     "nvh264enc",
     "v4l2h264enc",
     "openh264enc",
+    "vp9enc",
+    "aomenc",
+    "svtav1enc",
+    "rav1enc",
     "h265parse",
     "h264parse",
+    "vp9parse",
+    "av1parse",
     "mp4mux",
+    "matroskamux",
+    "webmmux",
     "filesink",
     "fakesink",
     "pulsesrc",
@@ -58,6 +66,9 @@ ELEMENTS = (
     "voaacenc",
     "faac",
     "aacparse",
+    "opusenc",
+    "avenc_opus",
+    "opusparse",
 )
 
 REQUIRED_ELEMENTS = (
@@ -75,6 +86,9 @@ REQUIRED_ELEMENTS = (
 HEVC_ENCODERS = ("vah265enc", "nvh265enc", "v4l2h265enc", "msdkh265enc", "x265enc")
 H264_ENCODERS = ("vah264enc", "nvh264enc", "v4l2h264enc", "x264enc", "openh264enc")
 AAC_ENCODERS = ("avenc_aac", "voaacenc", "faac")
+VP9_ENCODERS = ("vp9enc", "v4l2vp9enc", "vaapivp9enc")
+AV1_ENCODERS = ("aomenc", "svtav1enc", "rav1enc", "av1enc")
+OPUS_ENCODERS = ("opusenc", "avenc_opus")
 
 
 def _status(level: str, message: str) -> dict[str, str]:
@@ -123,6 +137,14 @@ def _gstreamer_info(elements: dict[str, bool]) -> dict:
         "hevc": {"available": False, "encoders": [], "parser": bool(elements.get("h265parse"))},
         "h264": {"available": False, "encoders": [], "parser": bool(elements.get("h264parse"))},
         "aac": {"available": False, "encoders": [], "parser": bool(elements.get("aacparse"))},
+        "vp9": {"available": False, "encoders": [], "parser": bool(elements.get("vp9parse"))},
+        "av1": {"available": False, "encoders": [], "parser": bool(elements.get("av1parse"))},
+        "opus": {"available": False, "encoders": [], "parser": bool(elements.get("opusparse"))},
+        "muxers": {
+            "mp4": bool(elements.get("mp4mux")),
+            "mkv": bool(elements.get("matroskamux")),
+            "webm": bool(elements.get("webmmux")),
+        },
         "mp4mux": bool(elements.get("mp4mux")),
         "gstapp": False,
     }
@@ -145,11 +167,22 @@ def _gstreamer_info(elements: dict[str, bool]) -> dict:
         ("hevc", HEVC_ENCODERS, "h265parse"),
         ("h264", H264_ENCODERS, "h264parse"),
         ("aac", AAC_ENCODERS, "aacparse"),
+        ("vp9", VP9_ENCODERS, "vp9parse"),
+        ("av1", AV1_ENCODERS, "av1parse"),
+        ("opus", OPUS_ENCODERS, "opusparse"),
     ):
         encoders = [name for name in candidates if elements.get(name, False)]
         info[key]["encoders"] = encoders
         info[key]["parser"] = bool(elements.get(parser, False))
         info[key]["available"] = bool(encoders and elements.get(parser, False))
+    info["containers"] = {
+        "mp4": bool(info["muxers"]["mp4"]),
+        "mkv": bool(info["muxers"]["mkv"]),
+        "webm": bool(info["muxers"]["webm"]),
+        "webm_vp9": bool(info["muxers"]["webm"] and info["vp9"]["available"]),
+        "mp4_h264": bool(info["muxers"]["mp4"] and info["h264"]["available"]),
+        "mp4_hevc": bool(info["muxers"]["mp4"] and info["hevc"]["available"]),
+    }
     missing_required = info["required_missing"]
     if not info["gstapp"]:
         info["status"] = "ERROR"
@@ -160,14 +193,24 @@ def _gstreamer_info(elements: dict[str, bool]) -> dict:
     elif not info["mp4mux"] or not info["hevc"]["available"] and not info["h264"]["available"]:
         info["status"] = "WARNING"
         info["message"] = "Нет доступного видеокодека или MP4 muxer"
-    elif not info["hevc"]["available"]:
+    elif not info["h264"]["available"]:
         info["status"] = "WARNING"
-        info["message"] = "HEVC/H.265 недоступен, доступен только H.264"
+        info["message"] = "H.264 недоступен"
     elif not info["aac"]["available"]:
         info["status"] = "WARNING"
         info["message"] = "AAC-кодировщик недоступен"
     else:
-        info["message"] = "GStreamer, MP4, HEVC/H.265 и AAC доступны"
+        extras = []
+        if info["hevc"]["available"]:
+            extras.append("H.265/HEVC")
+        if info["vp9"]["available"] and info["muxers"]["webm"]:
+            extras.append("VP9/WebM")
+        if info["av1"]["available"]:
+            extras.append("AV1")
+        if info["opus"]["available"]:
+            extras.append("Opus")
+        tail = ", ".join(extras) if extras else "только H.264/AAC"
+        info["message"] = f"GStreamer, MP4, H.264 и AAC доступны; дополнительно: {tail}"
     return info
 
 
@@ -382,7 +425,13 @@ def collect(verify_encoders: bool = False) -> dict:
                 "product": camera.product_id,
                 "serial": camera.serial,
                 "modes": [
-                    {"width": mode.width, "height": mode.height, "fps": mode.fps, "mjpeg": mode.mjpeg}
+                    {
+                        "width": mode.width,
+                        "height": mode.height,
+                        "fps": mode.fps,
+                        "mjpeg": mode.mjpeg,
+                        "format": mode.format,
+                    }
                     for mode in camera.modes
                 ],
                 "focus": {
@@ -480,14 +529,24 @@ def format_report(data: dict) -> str:
         lines.append(f"GStreamer: {gst.get('version') or 'недоступен'}")
         lines.append(f"GstApp: {'доступен' if gst.get('gstapp') else 'недоступен'}")
         lines.append(f"gst-inspect-1.0: {gst.get('gst_inspect') or 'не найден'}")
-        for codec_name in ("hevc", "h264", "aac"):
+        for codec_name in ("hevc", "h264", "vp9", "av1", "aac", "opus"):
             codec = gst.get(codec_name, {})
             lines.append(
                 f"{codec_name.upper()}: {'доступен' if codec.get('available') else 'недоступен'} "
                 f"(кодировщики: {', '.join(codec.get('encoders') or []) or 'нет'}; "
                 f"parser: {'да' if codec.get('parser') else 'нет'})"
             )
-        lines.append(f"mp4mux: {'доступен' if gst.get('mp4mux') else 'недоступен'}")
+        muxers = gst.get("muxers", {})
+        lines.append(
+            "муксеры: "
+            + ", ".join(f"{name}={'да' if ok else 'нет'}" for name, ok in muxers.items())
+        )
+        containers = gst.get("containers", {})
+        if containers:
+            lines.append(
+                "совместимые контейнеры: "
+                + ", ".join(f"{name}={'да' if ok else 'нет'}" for name, ok in containers.items())
+            )
         lines.append(f"обязательные элементы отсутствуют: {', '.join(gst.get('required_missing') or []) or 'нет'}")
     elements = data.get("elements", {})
     missing = [name for name, present in elements.items() if not present]
@@ -507,8 +566,15 @@ def format_report(data: dict) -> str:
         lines.append(f"- {camera['name']} [{camera['id']}] {camera['path']}")
         lines.append(f"  узлы: {', '.join(camera['nodes'])}; драйвер: {camera['driver']}")
         modes = camera["modes"]
+        resolutions = sorted(
+            {(mode["width"], mode["height"]) for mode in modes},
+            key=lambda item: (item[0] * item[1], item),
+        )
+        formats = sorted({mode.get("format") or ("MJPG" if mode["mjpeg"] else "YUYV") for mode in modes})
+        lines.append(f"  разрешения ({len(resolutions)}): " + ", ".join(f"{w}×{h}" for w, h in resolutions))
+        lines.append(f"  форматы потока: {', '.join(formats) or 'нет'}")
         shown = ", ".join(
-            f"{mode['width']}×{mode['height']}@{mode['fps']}" + (" MJPEG" if mode["mjpeg"] else "")
+            f"{mode['width']}×{mode['height']}@{mode['fps']} {mode.get('format') or ('MJPG' if mode['mjpeg'] else 'YUYV')}"
             for mode in modes[:12]
         )
         lines.append(f"  режимы ({len(modes)}): {shown}" + (" …" if len(modes) > 12 else ""))
@@ -535,7 +601,9 @@ def format_report(data: dict) -> str:
         )
     if gst:
         aac = gst.get("aac", {})
+        opus = gst.get("opus", {})
         lines.append(f"AAC: {'доступен' if aac.get('available') else 'недоступен'}")
+        lines.append(f"Opus: {'доступен' if opus.get('available') else 'недоступен'}")
 
     lines.append("")
     lines.append("== Кодировщики видео ==")
@@ -639,9 +707,10 @@ def self_test(seconds: int = 5, test_source: bool = True, output_dir: Path | Non
             source.set_property("device", camera.path)
             source.set_property("do-timestamp", True)
             mode = next((item for item in camera.modes if item.width <= 1280), camera.modes[0])
-            media = "image/jpeg" if mode.mjpeg else "video/x-raw"
+            from .video.pipeline import capture_caps_string
+
             caps = Gst.Caps.from_string(
-                f"{media},width={mode.width},height={mode.height},framerate={mode.fps}/1"
+                capture_caps_string(mode.width, mode.height, mode.fps, mode.format, mode.mjpeg)
             )
             elements.append(source)
             elements.append(Gst.ElementFactory.make("capsfilter", "caps"))
@@ -691,7 +760,9 @@ def self_test(seconds: int = 5, test_source: bool = True, output_dir: Path | Non
             if not devices:
                 raise RuntimeError("микрофоны не обнаружены")
             device = devices[0]
-            audio_module.build_audio_branch(pipeline, device, 100, mux)
+            audio_module.build_audio_branch(
+                pipeline, device, 100, mux, codec="aac", bitrate_kbps=128
+            )
             print(f"Аудио: {device.label} [{device.api}]")
 
         result = pipeline.set_state(Gst.State.PLAYING)

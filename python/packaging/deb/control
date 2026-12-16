@@ -1,5 +1,5 @@
 Package: camera-recorder
-Version: 0.2.5
+Version: 0.3.0
 Section: video
 Priority: optional
 Architecture: amd64
@@ -7,6 +7,6 @@ Maintainer: Vladimir Kalyuzhin
 Depends: python3 (>= 3.10), python3-gi (>= 3.42), gir1.2-gtk-4.0 (>= 4.0), gir1.2-gstreamer-1.0 (>= 1.20), gir1.2-gst-plugins-base-1.0 (>= 1.20), gstreamer1.0-plugins-base (>= 1.20), gstreamer1.0-plugins-good (>= 1.20), gstreamer1.0-plugins-bad (>= 1.20), gstreamer1.0-plugins-ugly (>= 1.20), gstreamer1.0-libav
 Recommends: python3-numpy, python3-opencv, gstreamer1.0-gtk4
 Description: Запись видео с веб-камеры
- Camera Recorder показывает изображение с веб-камеры и записывает MP4
- (H.264/HEVC) со звуком. Интерфейс GTK4, обработка GStreamer, управление
+ Camera Recorder показывает изображение с веб-камеры и записывает MP4/MKV/WebM
+ (H.264/HEVC/VP9) со звуком. Интерфейс GTK4, обработка GStreamer, управление
  фокусом через V4L2. Размытие фона включается при наличии OpenCV и модели.

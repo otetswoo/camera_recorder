@@ -7,7 +7,8 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402
 
-from .widgets import format_duration, record_button
+from .mic_state import apply_mic_state
+from .widgets import record_button
 
 
 class MinimalPanel(Gtk.Box):
@@ -30,9 +31,10 @@ class MinimalPanel(Gtk.Box):
         self.indicator.set_visible(False)
         self.append(self.indicator)
 
-        self.timer = Gtk.Label(label="00:00")
-        self.timer.add_css_class("timer-label")
-        self.append(self.timer)
+        self.audio_icon = Gtk.Image()
+        self.audio_icon.set_pixel_size(20)
+        apply_mic_state(self.audio_icon, "off", "Микрофон отключён")
+        self.append(self.audio_icon)
 
         self.exit = Gtk.Button.new_from_icon_name("window-close-symbolic")
         self.exit.set_tooltip_text("Выйти из минималистичного режима (Esc)")
@@ -42,7 +44,6 @@ class MinimalPanel(Gtk.Box):
 
     def set_recording(self, recording: bool, elapsed: float = 0.0) -> None:
         self.indicator.set_visible(recording)
-        self.timer.set_text(format_duration(elapsed))
         if recording:
             self.record.add_css_class("recording")
             self.record.set_label("■")
@@ -51,6 +52,14 @@ class MinimalPanel(Gtk.Box):
             self.record.remove_css_class("recording")
             self.record.set_label("●")
             self.record.set_tooltip_text("Начать запись")
+
+    def set_audio_state(self, state: str, tooltip: str) -> None:
+        apply_mic_state(self.audio_icon, state, tooltip)
+
+    def set_audio(self, active: bool, overloading: bool = False) -> None:
+        state = "active" if overloading else ("idle" if active else "off")
+        tooltip = "Микрофон: перегрузка" if overloading else ("Микрофон включён" if active else "Микрофон отключён")
+        self.set_audio_state(state, tooltip)
 
     def set_busy(self, busy: bool) -> None:
         self.record.set_sensitive(not busy)
@@ -63,4 +72,3 @@ class MinimalPanel(Gtk.Box):
         self.set_margin_bottom(margin)
         self.set_margin_start(margin)
         self.set_margin_end(margin)
-        self.timer.set_visible(state != "tiny")

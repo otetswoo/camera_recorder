@@ -11,11 +11,10 @@ both X11 and Wayland. GDK selects the backend automatically; the application nev
 The environment verified in this repository is **ALT Workstation 11.2, GNOME 48, Wayland,
 x86_64**; X11 behavior was checked only through XWayland when an X11 backend was forced
 externally by the test harness. Native Xorg, KDE Plasma, XFCE4 and ALT Education 11.2 were not
-available in the test environment and remain unverified. The detailed compatibility matrix and
-results are in `build-logs/xfce-kde-gnome-compatibility-report.md`.
+available in the test environment and remain unverified.
 
-Current source version: **0.2.5**. See [CHANGELOG.md](CHANGELOG.md) and [README.ru.md](README.ru.md)
-(Russian version).
+Current source version: **0.3.0**. Project: <https://github.com/otetswoo/camera_recorder>. See [CHANGELOG.md](CHANGELOG.md) and
+[README.ru.md](README.ru.md) (Russian version).
 
 ## Features
 
@@ -85,8 +84,9 @@ Camera models, serial numbers and per-machine device paths are not published.
 
 ## Installation on ALT Linux
 
-No remote package repository or published release exists yet. Install the system dependencies
-with ALT's package manager:
+Published binary releases and a remote package repository are not provided in GitHub Releases;
+build packages locally from the source tree. Install the system dependencies with ALT's package
+manager:
 
 ```sh
 sudo apt-get install python3 python3-module-pygobject3 libgtk4 libgtk4-gir \
@@ -127,6 +127,15 @@ If OpenCV/ONNX Runtime are not installed system-wide, place the optional blur de
 opencv-python-headless onnxruntime`) or pass `CAMERA_RECORDER_VENDOR`. The application checks
 for the bundled model and reports why blur is unavailable if a dependency is missing.
 
+## Settings
+
+The Settings window controls the camera, recording and audio options: quality profile,
+resolution (including validated custom width/height), frame rate, input format, video codec,
+bitrate, container, microphone selection and gain, audio codec and bitrate, output folder,
+encoder, focus, background blur, and the inline stream-information block. Settings are stored in
+`$XDG_CONFIG_HOME/camera-recorder/config.json` (normally `~/.config/camera-recorder/config.json`)
+and restored on the next start; `--reset-config` explicitly resets them.
+
 ## Building
 
 RPM, DEB and AppImage:
@@ -139,9 +148,9 @@ The script needs `rpmbuild`, `dpkg-deb`, Python 3, and an `appimagetool` executa
 (default path: `build/appimage-tools/appimagetool-x86_64.AppImage`; override with
 `APPIMAGETOOL`). It does not install packages into the system. Artifacts are written to `dist/`:
 
-- `camera-recorder-0.2.5-alt1.x86_64.rpm`
-- `camera-recorder_0.2.5_amd64.deb`
-- `camera-recorder-0.2.5-x86_64.AppImage`
+- `camera-recorder-0.3.0-alt5.x86_64.rpm`
+- `camera-recorder_0.3.0_amd64.deb`
+- `camera-recorder-0.3.0-x86_64.AppImage`
 
 DEB and AppImage include the optional vendor directory if `python/.blur-deps` exists.
 The AppImage intentionally does not bundle GTK4, PyGObject/GIR typelibs or GStreamer: it uses
@@ -157,7 +166,7 @@ Flatpak:
 ```
 
 This script requires `flatpak` and the `org.gnome.Platform//48` runtime. It writes
-`dist/camera-recorder-0.2.5.flatpak`. The sandbox uses Wayland with X11 fallback, PulseAudio
+`dist/camera-recorder-0.3.0.flatpak`. The sandbox uses Wayland with X11 fallback, PulseAudio
 socket for the microphone, `--device=all` for V4L2 `/dev/video*` (Flatpak has no separate V4L2
 permission), and `--filesystem=xdg-videos`. Camera portal access is not used by GStreamer
 `v4l2src`; without `--device=all` or a working portal, camera access is unavailable and the
@@ -189,8 +198,9 @@ replaced with a synthetic pass; unavailable hardware is reported as skipped.
 
 ## Limitations and known issues
 
-- 0.2.5 has not been declared a final release. Visual background-blur verification with a
-  person in frame has not been performed.
+- 0.3.0 has not been declared a final release and no GitHub Release or binary package
+  asset has been published. Visual background-blur verification with a person in frame has
+  not been performed.
 - Native Xorg (without XWayland), KDE Plasma, XFCE4 and ALT Education 11.2 are not installed in
   the test environment. Their compatibility is addressed in code and package metadata, but those
   combinations remain unverified until tested on the target machines.
@@ -235,6 +245,44 @@ Optional Python wheels bundled into DEB/AppImage/Flatpak retain their own licens
 - [SECURITY.md](SECURITY.md) — vulnerability reporting
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — third-party notices
 
-Bug reports and feature requests should be submitted through the repository's GitHub Issues tab
-once the repository is published. Security issues must not be reported in public issues; follow
-[SECURITY.md](SECURITY.md).
+Bug reports and feature requests should be submitted through [GitHub Issues](https://github.com/otetswoo/camera_recorder/issues).
+Security issues must not be reported in public issues; follow [SECURITY.md](SECURITY.md).
+
+
+---
+
+## Version 0.3.0: profiles, camera modes and manual settings
+
+- **Three built-in profiles:** Minimal (smallest supported camera resolution, gentle FPS, low bitrate, H.264), Standard (around 720p at 25 FPS, H.264, moderate bitrate), High quality (maximum camera resolution/FPS, higher bitrate, H.265 when an encoder is available).
+- **Camera mode switching:** the main window exposes mode, resolution, FPS and input-format selectors (YUYV/MJPG and others). The pipeline is rebuilt in the background and GStreamer negotiated caps are verified before a mode is shown as active. Mode, profile and camera changes are blocked during recording with an explanation.
+- **Manual selection:** every camera-supported resolution, dependent FPS values and input formats are selectable; "Custom resolution…" validates manual width/height against the camera's real mode list. Manual changes keep the selected profile marked as modified; selecting the built-in profile again restores its defaults.
+- **Advanced settings:** video codec (auto/H.264/H.265/VP9/AV1), video bitrate, container (MP4/MKV/WebM), audio codec (AAC/Opus), audio bitrate, microphone, gain, audio on/off, output folder, encoder, blur and focus. Incompatible combinations are rejected or substituted with a warning.
+- **Formats:** H.264/HEVC in MP4/MKV, VP9 in WebM/MKV, AV1 in WebM/MKV only when a working encoder exists; MJPEG is an input format only. Encoder availability is checked through GStreamer.
+- **Settings persistence:** `~/.config/camera-recorder/config.json` (respecting `XDG_CONFIG_HOME`), schema v2, atomic write via temporary file, migration of legacy profiles (`small`/`economy` → `minimal`, `balanced` → `standard`, `max` → `high`), per-camera settings keyed by stable camera ID. Reset: `camera-recorder --reset-config` (explicitly overwrites the configuration).
+- **Recording status:** elapsed time, file size, resolution/FPS, codec, measured current bitrate, estimated size per hour and audio state.
+- **Headless diagnostics:** `camera-recorder --diagnostics` and `python3 -m camera_recorder --diagnostics` report versions, GTK4/typelib, session, GStreamer, codecs, muxers, cameras with resolutions/FPS/formats, audio devices and optional components; they degrade gracefully without GTK4, camera or optional codecs.
+- **Troubleshooting:** if a mode cannot be applied, choose an available one from the refreshed list; for `Namespace Gtk not available for version 4.0` install `libgtk4-gir` (ALT) or `gir1.2-gtk-4.0` (Debian); run `python3 -m camera_recorder` from `python/` or with `PYTHONPATH`. On ALT Linux prefer the RPM package.
+
+
+
+### UI and integration update 0.3.0
+
+- The floating recording-parameters menu has been removed from the main screen. The main window now focuses on camera selection, preview, a compact current-mode line, recording, elapsed time, file size and audio state.
+- All recording settings remain available in the Settings window: profile, resolution (including validated manual entry of a supported resolution), FPS, camera input format, video codec, bitrate, container, microphone, audio on/off, audio codec, audio bitrate and output folder.
+- A compact **About** section was added at the bottom of Settings with the application name, version from the single source `camera_recorder.__version__`, description and a GitHub link when a project URL is present in project metadata.
+- Icon, desktop file, AppStream metainfo and Flatpak manifest use one `Application ID`: `io.github.otetswoo.camerarecorder`. Files: `io.github.otetswoo.camerarecorder.desktop`, `io.github.otetswoo.camerarecorder.metainfo.xml`, and `hicolor/{scalable,256x256,128x128,64x64,48x48}/apps/io.github.otetswoo.camerarecorder.{svg,png}` plus `hicolor/symbolic/apps/io.github.otetswoo.camerarecorder-symbolic.svg`. GTK `application_id`, `prgname`, default icon name and X11 `WM_CLASS` are consistent (`io.github.otetswoo.camerarecorder`).
+- RPM, DEB, Flatpak and AppImage scripts install resources into standard `hicolor` and `applications` paths.
+
+
+### Main screen and icon fix (0.3.0 update)
+
+- The main window has no artificial size requests tied to the camera resolution; `Gtk.Picture` uses `can-shrink=True` and `ContentFit.CONTAIN`, the window resizes freely during preview and recording, and switching modes or camera resolutions does not resize the window automatically. Adaptive states are chosen from actual width and height (1024×600, 800×450, 640×360, 480×270, 420×236); long labels are shortened with a full tooltip and secondary lines collapse on compact heights.
+- Main screen: the recording information block moved to the top-left corner and shows container/extension, codec, resolution, FPS, size, time, bitrate, hourly estimate and audio state. The control block now contains only the record button, video recording indicator and microphone/level indicator. Profile and floating panel were removed from the main screen; all parameters remain in Settings.
+- Icon: RPM and DEB install icons into the `hicolor` theme and update the icon cache and desktop database through package scripts without a full system refresh. GTK Application ID, desktop filename, AppStream launchable and icon name all match (`io.github.otetswoo.camerarecorder`); on X11 `StartupWMClass=io.github.otetswoo.camerarecorder` matches the measured `WM_CLASS`.
+
+
+### Stream diagnostics, microphone indicator and blur (0.3.0 update)
+
+- Settings include **Show stream information** (off by default). It shows or hides the existing info block inside the main window in the top-right corner of the preview area, immediately and in both preview and recording modes; the choice is persisted. The block shows camera, actual resolution/FPS/input format, negotiated caps (when space allows), codec, container and extension, file size, recording time, current bitrate and audio state; unknown values are shown as `—`. No separate window, application or Dock icon is created.
+- The long audio level bar was replaced by a compact microphone icon with CSS states: off (grey), enabled/idle (blue), audio activity (accent/filled), audio device error (red). It uses the existing level stream with a threshold and 0.35 s hold; activity is never simulated. Minimal mode uses the same icon.
+- Blur is restored in RPM via explicit `python3-module-opencv` and `python3-module-numpy` dependencies, while DEB/Flatpak/AppImage bundle vendor dependencies. If components are unavailable the saved blur preference is preserved and the settings window explains why. Blur applies immediately, works in normal/minimal modes and persists across starts.

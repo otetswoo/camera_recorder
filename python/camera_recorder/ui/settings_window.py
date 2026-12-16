@@ -9,8 +9,18 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402
 
+from .. import APP_NAME, APP_ID, PROJECT_URL, __version__
 from ..config import Config, StoredFocus
-from ..video.profiles import PROFILE_ORDER, PROFILES, build_plan
+from ..video import encoders
+from ..video.profiles import (
+    PROFILE_ORDER,
+    PROFILES,
+    ModeSelectionError,
+    available_formats,
+    available_fps,
+    available_resolutions,
+    normalize_profile,
+)
 from .widgets import dropdown, level_bar, section
 
 log = logging.getLogger(__name__)
@@ -26,7 +36,14 @@ class SettingsWindow(Gtk.Window):
         self._disposed = False
         self._audio_ids: list[str | None] = []
         self._encoder_factories: list[str] = []
+        self._codec_keys = ["auto", "h264", "hevc", "vp9", "av1"]
+        self._container_keys = ["mp4", "mkv", "webm"]
+        self._audio_codec_keys = ["aac", "opus"]
+        self._resolutions: list[tuple[int, int]] = []
+        self._formats: list[str] = []
+        self._rates: list[int] = []
         self._folder_dialog = None
+        self._custom_dialog = None
 
         # Окно использует системные декорации GNOME: собственные кнопки
         # закрытия и Gtk.HeaderBar не создаются, поэтому дублирования
@@ -74,6 +91,31 @@ class SettingsWindow(Gtk.Window):
         self.mode_label.add_css_class("hint")
         box.append(self.mode_label)
 
+        self.resolution_dropdown = dropdown(["—"])
+        self.resolution_dropdown.connect("notify::selected", self._on_resolution)
+        box.append(self._row("Разрешение", self.resolution_dropdown))
+        self.fps_dropdown = dropdown(["—"])
+        self.fps_dropdown.connect("notify::selected", self._on_fps)
+        box.append(self._row("Частота кадров", self.fps_dropdown))
+        self.format_dropdown = dropdown(["—"])
+        self.format_dropdown.connect("notify::selected", self._on_format)
+        box.append(self._row("Формат камеры", self.format_dropdown))
+
+        self.codec_dropdown = dropdown(
+            ["Автоматически (по профилю)", "H.264", "H.265 (HEVC)", "VP9", "AV1"]
+        )
+        self.codec_dropdown.connect("notify::selected", self._on_codec)
+        box.append(self._row("Видеокодек", self.codec_dropdown))
+
+        self.bitrate_spin = Gtk.SpinButton.new_with_range(100, 20000, 100)
+        self.bitrate_spin.set_numeric(True)
+        self.bitrate_spin.connect("value-changed", self._on_bitrate)
+        box.append(self._row("Видеобитрейт, Кбит/с", self.bitrate_spin))
+
+        self.container_dropdown = dropdown(["MP4", "MKV", "WebM"])
+        self.container_dropdown.connect("notify::selected", self._on_container)
+        box.append(self._row("Контейнер", self.container_dropdown))
+
         self.encoder_dropdown = dropdown(["Автоматически"])
         self.encoder_dropdown.connect("notify::selected", self._on_encoder)
         box.append(self._row("Кодировщик", self.encoder_dropdown))
@@ -91,6 +133,15 @@ class SettingsWindow(Gtk.Window):
         self.audio_dropdown = dropdown(["Системный источник по умолчанию"])
         self.audio_dropdown.connect("notify::selected", self._on_audio_device)
         box.append(self._row("Микрофон", self.audio_dropdown))
+
+        self.audio_codec_dropdown = dropdown(["AAC", "Opus"])
+        self.audio_codec_dropdown.connect("notify::selected", self._on_audio_codec)
+        box.append(self._row("Аудиокодек", self.audio_codec_dropdown))
+
+        self.audio_bitrate_spin = Gtk.SpinButton.new_with_range(32, 512, 16)
+        self.audio_bitrate_spin.set_numeric(True)
+        self.audio_bitrate_spin.connect("value-changed", self._on_audio_bitrate)
+        box.append(self._row("Аудиобитрейт, Кбит/с", self.audio_bitrate_spin))
 
         self.gain_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 200, 5)
         self.gain_scale.set_draw_value(True)
@@ -144,6 +195,50 @@ class SettingsWindow(Gtk.Window):
         folder_row.append(choose)
         box.append(folder_row)
 
+        box.append(section("Диагностика"))
+        self.show_stream_info = Gtk.Switch()
+        self.show_stream_info.set_tooltip_text("Показывать техническую информацию о потоке в главном окне")
+        self.show_stream_info.connect("notify::active", self._on_show_stream_info)
+        box.append(self._row("Показывать информацию о потоке", self.show_stream_info))
+
+        # --- о приложении -------------------------------------------------
+        box.append(section("О приложении"))
+        about = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        about.add_css_class("about-block")
+        box.append(about)
+        self.about_name_label = Gtk.Label(label=str(APP_NAME or "Camera Recorder"), xalign=0)
+        self.about_name_label.add_css_class("about-title")
+        about.append(self.about_name_label)
+        try:
+            version_text = str(__version__).strip() or "недоступна"
+        except Exception:  # noqa: BLE001 - версия не должна ломать окно
+            version_text = "недоступна"
+        self.about_version_label = Gtk.Label(label=f"Версия {version_text}", xalign=0)
+        self.about_version_label.add_css_class("hint")
+        about.append(self.about_version_label)
+        self.about_description_label = Gtk.Label(
+            label="Приложение для предпросмотра и записи видео с веб-камеры.",
+            xalign=0,
+            wrap=True,
+        )
+        self.about_description_label.add_css_class("hint")
+        about.append(self.about_description_label)
+        self.about_link_button = None
+        if PROJECT_URL:
+            link = Gtk.LinkButton.new_with_label(PROJECT_URL, PROJECT_URL)
+            link.set_halign(Gtk.Align.START)
+            link.set_tooltip_text("Открыть страницу проекта на GitHub в системном браузере")
+            about.append(link)
+            self.about_link_button = link
+        else:
+            self.about_link_label = Gtk.Label(
+                label="GitHub-страница проекта не указана в метаданных.",
+                xalign=0,
+                wrap=True,
+            )
+            self.about_link_label.add_css_class("hint")
+            about.append(self.about_link_label)
+
         self.refresh()
 
     @staticmethod
@@ -151,13 +246,9 @@ class SettingsWindow(Gtk.Window):
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         label = Gtk.Label(label=text, xalign=0)
         if expand:
-            # Ползунок забирает всю доступную ширину строки; метка получает
-            # фиксированную колонку, поэтому шкала не сжимается до минимума.
-            label.set_size_request(150, -1)
             label.set_valign(Gtk.Align.CENTER)
             widget.set_hexpand(True)
             widget.set_halign(Gtk.Align.FILL)
-            widget.set_size_request(260, -1)
         else:
             label.set_hexpand(True)
             widget.set_halign(Gtk.Align.END)
@@ -230,10 +321,30 @@ class SettingsWindow(Gtk.Window):
                 self.focus_status.set_text(status)
 
             try:
-                self.profile_dropdown.set_selected(PROFILE_ORDER.index(config.profile))
+                self.profile_dropdown.set_selected(
+                    PROFILE_ORDER.index(normalize_profile(config.profile))
+                )
             except ValueError:
                 self.profile_dropdown.set_selected(1)
             self._refresh_mode_label()
+            self._refresh_camera_modes()
+            self.codec_dropdown.set_selected(
+                self._codec_keys.index(config.video_codec)
+                if config.video_codec in self._codec_keys
+                else 0
+            )
+            self.container_dropdown.set_selected(
+                self._container_keys.index(config.container)
+                if config.container in self._container_keys
+                else 0
+            )
+            self.bitrate_spin.set_value(config.bitrate_kbps)
+            self.audio_codec_dropdown.set_selected(
+                self._audio_codec_keys.index(config.audio_codec)
+                if config.audio_codec in self._audio_codec_keys
+                else 0
+            )
+            self.audio_bitrate_spin.set_value(config.audio_bitrate_kbps)
 
             labels = ["Автоматически"]
             self._encoder_factories = ["auto"]
@@ -255,6 +366,8 @@ class SettingsWindow(Gtk.Window):
                 "При недоступности микрофона запись продолжится без звука."
             )
 
+            self.show_stream_info.set_active(bool(config.show_stream_info))
+            self.show_stream_info.set_sensitive(True)
             self.blur_enabled.set_active(config.blur_enabled)
             self.blur_scale.set_value(config.blur_strength)
             self.blur_softness.set_value(config.blur_softness)
@@ -266,9 +379,14 @@ class SettingsWindow(Gtk.Window):
             self.blur_scale.set_sensitive(available)
             self.blur_softness.set_sensitive(available)
             self.blur_quality.set_sensitive(available)
-            text = ("Доступно: " if available else "Недоступно: ") + message
-            if not available and config.blur_enabled:
-                text += ". Функция была включена ранее; выключите переключатель."
+            if available:
+                text = f"Доступно: {message}"
+            else:
+                text = f"Недоступно: {message}"
+                if config.blur_enabled:
+                    text += ". Настройка сохранена, но эффект не применён: компоненты размытия недоступны."
+                else:
+                    text += ". Установите OpenCV/ONNX Runtime или используйте сборку с vendor-зависимостями."
             self.blur_status.set_text(text)
 
             self.folder_label.set_text(config.output_dir)
@@ -278,13 +396,77 @@ class SettingsWindow(Gtk.Window):
     def _refresh_mode_label(self) -> None:
         camera = self.main.camera
         if camera is None:
-            self.mode_label.set_text("Режим не выбран.")
+            self.mode_label.set_text("Камера не выбрана; применяются сохранённые настройки.")
             return
+        plan = getattr(self.main, "plan", None)
+        if plan is None:
+            self.mode_label.set_text(
+                "Режим не подтверждён. Выберите доступный режим в главном окне."
+            )
+            return
+        preview = getattr(self.main, "preview", None)
+        actual = getattr(preview, "actual_mode", None)
+        text = f"Применено: {actual.width}×{actual.height}@{actual.fps:g} {actual.format}" if actual else f"Запланировано: {plan.label}"
+        if self.main.config.profile_modified:
+            text += "; профиль изменён вручную (повторный выбор профиля вернёт стандарт)"
+        self.mode_label.set_text(text + f"; {self.main.config.bitrate_kbps} Кбит/с")
+
+    def _refresh_camera_modes(self) -> None:
+        camera = self.main.camera
+        if camera is None:
+            self._resolutions, self._formats, self._rates = [], [], []
+            self.resolution_dropdown.set_model(Gtk.StringList.new(["—"]))
+            self.fps_dropdown.set_model(Gtk.StringList.new(["—"]))
+            self.format_dropdown.set_model(Gtk.StringList.new(["—"]))
+            return
+        modes = list(camera.modes)
+        self._resolutions = available_resolutions(modes)
+        plan = getattr(self.main, "plan", None)
+        width = plan.width if plan else self.main.config.width
+        height = plan.height if plan else self.main.config.height
+        self.resolution_dropdown.set_model(
+            Gtk.StringList.new(
+                [f"{w}×{h}" for w, h in self._resolutions] + ["Другое разрешение…"]
+            )
+        )
         try:
-            plan, bitrate = build_plan(self.main.config.profile, list(camera.modes))
-            self.mode_label.set_text(f"Фактический режим: {plan.label}, {bitrate} Кбит/с")
+            self.resolution_dropdown.set_selected(self._resolutions.index((width, height)))
         except ValueError:
-            self.mode_label.set_text("Камера не сообщила доступные режимы.")
+            self.resolution_dropdown.set_selected(0)
+            if self._resolutions:
+                width, height = self._resolutions[0]
+        self._formats = available_formats(modes, width, height)
+        self.format_dropdown.set_model(Gtk.StringList.new(self._formats or ["—"]))
+        current_format = plan.format if plan else self.main.config.format
+        if current_format in self._formats:
+            self.format_dropdown.set_selected(self._formats.index(current_format))
+        else:
+            self.format_dropdown.set_selected(0)
+            current_format = self._formats[0] if self._formats else ""
+        self._rates = available_fps(modes, width, height, current_format)
+        self.fps_dropdown.set_model(
+            Gtk.StringList.new([str(rate) for rate in self._rates] or ["—"])
+        )
+        current_fps = plan.capture_fps if plan else self.main.config.fps
+        if current_fps in self._rates:
+            self.fps_dropdown.set_selected(self._rates.index(current_fps))
+        else:
+            self.fps_dropdown.set_selected(0)
+        editable = not (
+            getattr(self.main, "recording", False)
+            or getattr(self.main, "_busy", False)
+        )
+        for widget in (
+            self.resolution_dropdown,
+            self.fps_dropdown,
+            self.format_dropdown,
+            self.codec_dropdown,
+            self.bitrate_spin,
+            self.container_dropdown,
+            self.audio_codec_dropdown,
+            self.audio_bitrate_spin,
+        ):
+            widget.set_sensitive(editable)
 
     def _refresh_audio(self) -> None:
         labels = ["Системный источник по умолчанию"]
@@ -328,7 +510,183 @@ class SettingsWindow(Gtk.Window):
         index = widget.get_selected()
         if 0 <= index < len(PROFILE_ORDER):
             self.main.set_profile(PROFILE_ORDER[index])
-            self._refresh_mode_label()
+            self.refresh()
+
+    def _on_resolution(self, widget: Gtk.DropDown, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        index = widget.get_selected()
+        if index == len(self._resolutions):
+            self._open_custom_resolution_dialog()
+            return
+        if not (0 <= index < len(self._resolutions)):
+            return
+        width, height = self._resolutions[index]
+        fmt = self._formats[self.format_dropdown.get_selected()] if self._formats and 0 <= self.format_dropdown.get_selected() < len(self._formats) else ""
+        if self.main.camera is not None:
+            formats = available_formats(self.main.camera.modes, width, height)
+            if fmt not in formats:
+                fmt = formats[0] if formats else ""
+            rates = available_fps(self.main.camera.modes, width, height, fmt)
+            preferred = self.main.plan.capture_fps if self.main.plan else self.main.config.fps
+            fps = preferred if preferred in rates else (max([r for r in rates if r <= 30] or rates) if rates else 0)
+            if fps:
+                self.main.apply_manual_choice(width, height, fps, fmt)
+        self.refresh()
+
+    def _open_custom_resolution_dialog(self) -> None:
+        camera = getattr(self.main, "camera", None)
+        if camera is None:
+            self.refresh()
+            return
+        if getattr(self.main, "recording", False) or getattr(self.main, "_busy", False):
+            self.main.show_message("Во время записи разрешение изменить нельзя", error=True)
+            self.refresh()
+            return
+        resolutions = available_resolutions(camera.modes)
+        supported = ", ".join(f"{w}×{h}" for w, h in resolutions)
+        plan = getattr(self.main, "plan", None)
+        dialog = Gtk.Window(title="Своё разрешение", modal=True, transient_for=self)
+        dialog.set_default_size(380, -1)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.set_margin_top(14)
+        box.set_margin_bottom(14)
+        box.set_margin_start(14)
+        box.set_margin_end(14)
+        dialog.set_child(box)
+        hint = Gtk.Label(
+            label=f"Камера поддерживает только перечисленные разрешения:\n{supported}",
+            xalign=0,
+            wrap=True,
+        )
+        hint.add_css_class("hint")
+        box.append(hint)
+        width_spin = Gtk.SpinButton.new_with_range(160, 7680, 1)
+        height_spin = Gtk.SpinButton.new_with_range(120, 4320, 1)
+        width_spin.set_value(plan.width if plan else self.main.config.width)
+        height_spin.set_value(plan.height if plan else self.main.config.height)
+        box.append(self._row("Ширина, px", width_spin))
+        box.append(self._row("Высота, px", height_spin))
+        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        buttons.set_halign(Gtk.Align.END)
+        cancel = Gtk.Button(label="Отмена")
+        apply = Gtk.Button(label="Применить")
+        apply.add_css_class("suggested-action")
+        buttons.append(cancel)
+        buttons.append(apply)
+        box.append(buttons)
+
+        def close_dialog(*_args):
+            if self._custom_dialog is dialog:
+                self._custom_dialog = None
+            dialog.destroy()
+
+        def on_apply(*_args):
+            width = int(width_spin.get_value())
+            height = int(height_spin.get_value())
+            if (width, height) not in resolutions:
+                self.main.show_message(
+                    f"Разрешение {width}×{height} не поддерживается камерой. Доступны: {supported}",
+                    error=True,
+                )
+                close_dialog()
+                self.refresh()
+                return
+            current_fmt_index = self.format_dropdown.get_selected()
+            preferred_fmt = (
+                self._formats[current_fmt_index]
+                if 0 <= current_fmt_index < len(self._formats)
+                else self.main.config.format
+            )
+            formats = available_formats(camera.modes, width, height)
+            fmt = preferred_fmt if preferred_fmt in formats else ("YUYV" if "YUYV" in formats else formats[0])
+            rates = available_fps(camera.modes, width, height, fmt)
+            current_fps_index = self.fps_dropdown.get_selected()
+            preferred_fps = (
+                self._rates[current_fps_index]
+                if 0 <= current_fps_index < len(self._rates)
+                else (plan.capture_fps if plan else self.main.config.fps)
+            )
+            if preferred_fps in rates:
+                fps = preferred_fps
+            else:
+                reasonable = [rate for rate in rates if rate <= 30]
+                fps = max(reasonable or rates)
+            close_dialog()
+            self.main.apply_manual_choice(width, height, fps, fmt)
+            self.refresh()
+
+        cancel.connect("clicked", close_dialog)
+        apply.connect("clicked", on_apply)
+        dialog.connect("close-request", lambda *_: (close_dialog(), False)[1])
+        self._custom_dialog = dialog
+        dialog.present()
+
+    def _on_fps(self, widget: Gtk.DropDown, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        index = widget.get_selected()
+        if not (0 <= index < len(self._rates)):
+            return
+        if self._resolutions and self._formats:
+            width, height = self._resolutions[max(0, self.resolution_dropdown.get_selected())]
+            fmt = self._formats[max(0, self.format_dropdown.get_selected())]
+            self.main.apply_manual_choice(width, height, self._rates[index], fmt)
+        self.refresh()
+
+    def _on_format(self, widget: Gtk.DropDown, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        index = widget.get_selected()
+        if self.main.camera is None or not (0 <= index < len(self._formats)):
+            return
+        fmt = self._formats[index]
+        if not self._resolutions:
+            return
+        width, height = self._resolutions[max(0, self.resolution_dropdown.get_selected())]
+        rates = available_fps(self.main.camera.modes, width, height, fmt)
+        if not rates:
+            return
+        preferred = self.main.plan.capture_fps if self.main.plan else self.main.config.fps
+        fps = preferred if preferred in rates else max([r for r in rates if r <= 30] or rates)
+        self.main.apply_manual_choice(width, height, fps, fmt)
+        self.refresh()
+
+    def _on_codec(self, widget: Gtk.DropDown, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        index = widget.get_selected()
+        if 0 <= index < len(self._codec_keys):
+            self.main.set_video_codec(self._codec_keys[index])
+            self.refresh()
+
+    def _on_bitrate(self, spin: Gtk.SpinButton) -> None:
+        if self._updating or self._disposed:
+            return
+        self.main.set_bitrate_kbps(int(spin.get_value()))
+        self._refresh_mode_label()
+
+    def _on_container(self, widget: Gtk.DropDown, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        index = widget.get_selected()
+        if 0 <= index < len(self._container_keys):
+            self.main.set_container(self._container_keys[index])
+            self.refresh()
+
+    def _on_audio_codec(self, widget: Gtk.DropDown, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        index = widget.get_selected()
+        if 0 <= index < len(self._audio_codec_keys):
+            self.main.set_audio_codec(self._audio_codec_keys[index])
+            self.refresh()
+
+    def _on_audio_bitrate(self, spin: Gtk.SpinButton) -> None:
+        if self._updating or self._disposed:
+            return
+        self.main.set_audio_bitrate_kbps(int(spin.get_value()))
+        self.refresh()
 
     def _on_encoder(self, widget: Gtk.DropDown, _param) -> None:
         if self._updating or self._disposed:
@@ -354,6 +712,12 @@ class SettingsWindow(Gtk.Window):
         if self._updating or self._disposed:
             return
         self.main.set_mic_gain(int(round(scale.get_value())))
+
+    def _on_show_stream_info(self, switch: Gtk.Switch, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        self.main.set_show_stream_info(bool(switch.get_active()))
+        self.refresh()
 
     def _on_blur_enabled(self, switch: Gtk.Switch, _param) -> None:
         if self._updating or self._disposed:

@@ -136,20 +136,23 @@ def timestamp_for_filename(moment: datetime | None = None) -> str:
     return (moment or datetime.now()).strftime("%Y-%m-%d_%H-%M-%S")
 
 
-def recording_file_name(moment: datetime | None = None) -> str:
-    return f"camera-recorder-{timestamp_for_filename(moment)}.mp4"
+def recording_file_name(moment: datetime | None = None, extension: str = "mp4") -> str:
+    suffix = extension.lstrip(".") or "mp4"
+    return f"camera-recorder-{timestamp_for_filename(moment)}.{suffix}"
 
 
 def unique_path(directory: Path, file_name: str) -> Path:
     candidate = directory / file_name
     if not candidate.exists():
         return candidate
-    stem = file_name[:-4] if file_name.endswith(".mp4") else file_name
+    path = Path(file_name)
+    stem = path.stem if path.suffix else file_name
+    suffix = path.suffix or ".mp4"
     for index in range(2, 1000):
-        candidate = directory / f"{stem}-{index}.mp4"
+        candidate = directory / f"{stem}-{index}{suffix}"
         if not candidate.exists():
             return candidate
-    return directory / f"{stem}-{os.getpid()}.mp4"
+    return directory / f"{stem}-{os.getpid()}{suffix}"
 
 
 def part_path_for(final_path: Path) -> Path:

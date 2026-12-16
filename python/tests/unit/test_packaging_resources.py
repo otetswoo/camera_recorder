@@ -1,0 +1,209 @@
+from __future__ import annotations
+
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from camera_recorder import APP_ID, APP_NAME, PROJECT_URL, __version__
+
+ROOT = Path(__file__).resolve().parents[3]
+DATA = ROOT / "python" / "data"
+LEGACY_ID = "org.camera_recorder." + "CameraRecorder"
+EXPECTED_ID = "io.github.otetswoo.camerarecorder"
+
+
+def _desktop_fields(path: Path) -> dict[str, str]:
+    return dict(
+        line.split("=", 1)
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line and not line.startswith("[") and "=" in line
+    )
+
+
+def test_application_id_is_canonical():
+    assert APP_ID == EXPECTED_ID
+    assert APP_ID == APP_ID.lower()
+    assert ".." not in APP_ID and APP_ID.count(".") >= 3
+    assert APP_ID != LEGACY_ID
+
+
+def test_desktop_file_matches_app_id():
+    desktop = DATA / f"{APP_ID}.desktop"
+    assert desktop.is_file()
+    fields = _desktop_fields(desktop)
+    assert fields["Type"] == "Application"
+    assert fields["Name"] == APP_NAME
+    assert fields["Exec"] == "camera-recorder"
+    assert fields["Icon"] == APP_ID
+    assert fields["Terminal"] == "false"
+    assert "AudioVideo" in fields["Categories"] and "Recorder" in fields["Categories"]
+    assert fields.get("StartupWMClass") == APP_ID
+    assert fields.get("DBusActivatable") != "true"
+    assert not fields["Icon"].startswith("/")
+    assert fields.get("Comment")
+    assert not (DATA / f"{LEGACY_ID}.desktop").exists()
+    assert not (DATA / "camera-recorder.desktop").exists()
+    if shutil.which("desktop-file-validate"):
+        result = subprocess.run(
+            ["desktop-file-validate", str(desktop)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_icon_assets_exist_for_required_locations():
+    base = DATA / "icons" / "hicolor"
+    svg = base / "scalable" / "apps" / f"{APP_ID}.svg"
+    assert svg.is_file() and svg.stat().st_size > 100
+    assert "<svg" in svg.read_text(encoding="utf-8")
+    png = base / "256x256" / "apps" / f"{APP_ID}.png"
+    assert png.is_file() and png.stat().st_size > 100
+    assert png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    for size in (48, 64, 128):
+        extra = base / f"{size}x{size}" / "apps" / f"{APP_ID}.png"
+        assert extra.is_file() and extra.stat().st_size > 100
+    symbolic = base / "symbolic" / "apps" / f"{APP_ID}-symbolic.svg"
+    assert symbolic.is_file() and symbolic.stat().st_size > 50
+    assert "currentColor" in symbolic.read_text(encoding="utf-8")
+    for path in base.rglob("*"):
+        assert LEGACY_ID not in path.name
+
+
+def test_appstream_metainfo_is_valid_and_matches_id():
+    path = DATA / f"{APP_ID}.metainfo.xml"
+    assert path.is_file()
+    root = ET.parse(path).getroot()
+    assert root.tag == "component"
+    assert root.attrib.get("type") == "desktop-application"
+    assert root.findtext("id") == APP_ID
+    assert root.findtext("name") == APP_NAME
+    assert root.findtext("summary")
+    assert root.findtext("project_license") == "GPL-3.0-only"
+    assert root.findtext("metadata_license")
+    launchable = root.find("launchable")
+    assert launchable is not None
+    assert launchable.attrib.get("type") == "desktop-id"
+    assert launchable.text == f"{APP_ID}.desktop"
+    developer = root.find("developer")
+    assert developer is not None and developer.findtext("name")
+    homepage = root.find("url[@type='homepage']")
+    assert homepage is not None
+    assert homepage.text == "https://github.com/otetswoo/camera_recorder"
+    assert PROJECT_URL == homepage.text
+    if shutil.which("appstreamcli"):
+        result = subprocess.run(
+            ["appstreamcli", "validate", "--explain", "--no-net", str(path)],
+            capture_output=True, text=True, check=False,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "✘" not in result.stdout
+        assert "W:" not in result.stdout
+
+
+def test_packaging_uses_same_identifier():
+    spec = ROOT / "python/packaging/rpm/camera-recorder.spec"
+    flatpak = ROOT / "python/packaging/flatpak" / f"{APP_ID}.yaml"
+    assert flatpak.is_file()
+    for relative in (
+        spec,
+        flatpak,
+        ROOT / "python/scripts/build-all.sh",
+        ROOT / "python/scripts/build-flatpak.sh",
+        ROOT / ".github/workflows/ci.yml",
+    ):
+        text = relative.read_text(encoding="utf-8")
+        assert APP_ID in text, relative
+    spec_text = spec.read_text(encoding="utf-8")
+    assert f"%global appid {APP_ID}" in spec_text
+    assert f"%{{appid}}.desktop" in spec_text
+    assert f"%{{appid}}.metainfo.xml" in spec_text
+    assert "%{appid}-symbolic.svg" in spec_text
+    assert "%{_datadir}/metainfo" in spec_text
+    assert "gtk4-update-icon-cache" in spec_text
+    assert "--force --quiet --include-image-data" in spec_text
+    assert "update-desktop-database" in spec_text
+    assert "Release:        alt5" in spec_text
+    assert " -q -f -t " not in spec_text
+    assert "appstreamcli refresh" not in spec_text
+    assert LEGACY_ID in spec_text  # только в %post-миграции
+    yaml_text = flatpak.read_text(encoding="utf-8")
+    assert f"app-id: {APP_ID}" in yaml_text
+    assert f"data/{APP_ID}.desktop" in yaml_text
+    assert f"data/{APP_ID}.metainfo.xml" in yaml_text
+    assert "/app/share/metainfo" in yaml_text
+    assert "data/icons/hicolor" in yaml_text
+    build_all = (ROOT / "python/scripts/build-all.sh").read_text(encoding="utf-8")
+    assert f"APP_ID={APP_ID}" in build_all
+    assert "$APP_ID.desktop" in build_all
+    assert "$APP_ID.metainfo.xml" in build_all
+    assert "LEGACY_APP_ID=" + LEGACY_ID in build_all
+    assert "/usr/share/metainfo" in build_all
+    assert "$APPDIR/$APP_ID.desktop" in build_all
+    assert "$APPDIR/$APP_ID.png" in build_all
+    assert "usr/share/icons/hicolor" in build_all
+    build_flatpak = (ROOT / "python/scripts/build-flatpak.sh").read_text(encoding="utf-8")
+    assert f"APP={APP_ID}" in build_flatpak
+    assert f"/app/share/applications/{APP_ID}.desktop" in build_flatpak
+    assert f"/app/share/metainfo/{APP_ID}.metainfo.xml" in build_flatpak
+    assert "/app/share/icons/hicolor" in build_flatpak
+    assert __version__ == "0.3.0"
+
+
+def test_legacy_id_absent_from_active_configuration():
+    excluded_dirs = {
+        ".git", "build", "build-logs", "dist", ".venv", ".test-deps",
+        "__pycache__", ".pytest_cache", ".blur-deps", ".gigatool",
+    }
+    migration_files = {
+        ROOT / "python/scripts/build-all.sh",
+        ROOT / "python/packaging/rpm/camera-recorder.spec",
+    }
+    roots = ["README.md", "README.ru.md", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md",
+             "pyproject.toml", ".github", "python"]
+    for entry in roots:
+        path = ROOT / entry
+        files = [path] if path.is_file() else sorted(path.rglob("*"))
+        for file in files:
+            if not file.is_file() or file in migration_files:
+                continue
+            if any(part in excluded_dirs for part in file.parts):
+                continue
+            if file.suffix in {".png", ".jpg", ".onnx", ".pyc"}:
+                continue
+            try:
+                text = file.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            assert LEGACY_ID not in text, file
+    for relative in (
+        "python/camera_recorder/__init__.py",
+        "python/camera_recorder/main.py",
+        "python/camera_recorder/application.py",
+        "python/camera_recorder/ui/selftest.py",
+        "python/data/io.github.otetswoo.camerarecorder.desktop",
+        "python/packaging/flatpak/io.github.otetswoo.camerarecorder.yaml",
+    ):
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        assert "org.camera_recorder" not in text, relative
+    # Конфигурация не зависит от Application ID и остаётся в XDG-пути camera-recorder.
+    paths_text = (ROOT / "python/camera_recorder/utils/paths.py").read_text(encoding="utf-8")
+    assert 'APP_DIR = "camera-recorder"' in paths_text
+
+
+def test_no_separate_stream_info_window():
+    assert not (ROOT / "python/camera_recorder/ui/stream_info.py").exists()
+    main_window = (ROOT / "python/camera_recorder/ui/main_window.py").read_text(encoding="utf-8")
+    assert "StreamInfoWindow" not in main_window
+    assert "stream_info import" not in main_window
+    assert "transient_for" not in main_window
+    assert "def _apply_stream_info_visibility" in main_window
+    assert "def set_show_stream_info" in main_window
+    assert "self.info_panel.set_halign(Gtk.Align.END)" in main_window
+    assert "self.info_panel.set_valign(Gtk.Align.START)" in main_window
+    assert "self.overlay.add_overlay(self.info_panel)" in main_window
+    assert "set_size_request" not in main_window
+    assert "fit_window_size" not in main_window
+    assert "MIN_WINDOW_WIDTH" not in main_window

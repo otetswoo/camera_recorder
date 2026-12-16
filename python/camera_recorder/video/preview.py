@@ -20,7 +20,17 @@ except (ImportError, ValueError):  # pragma: no cover - GTK обязателен
 
 from ..camera.device import CameraDevice
 from ..effects.background_blur import BackgroundBlurWorker, BlurSettings
-from .pipeline import PipelineError, add_all, caps, ensure_gst, make
+from .pipeline import (
+    ActualMode,
+    PipelineError,
+    actual_matches_plan,
+    add_all,
+    caps,
+    capture_caps_string,
+    ensure_gst,
+    make,
+    parse_negotiated_caps,
+)
 from .profiles import ModePlan
 
 log = logging.getLogger(__name__)
@@ -57,6 +67,9 @@ class PreviewPipeline:
         self.tee: Gst.Element | None = None
         self.appsink: Gst.Element | None = None
         self.appsrc: Gst.Element | None = None
+        self.capture_caps: Gst.Element | None = None
+        self.actual_mode: ActualMode | None = None
+        self.negotiated_caps_text: str | None = None
         self._build()
 
     # ------------------------------------------------------------------ build
@@ -64,21 +77,23 @@ class PreviewPipeline:
         elements: list[Gst.Element] = []
         if self.test_pattern:
             source = make("videotestsrc", "camera-source", is_live=True, pattern="smpte")
-            media = "video/x-raw"
         else:
             source = make("v4l2src", "camera-source", device=self.camera.path, do_timestamp=True)
-            media = "image/jpeg" if self.mode.mjpeg else "video/x-raw"
         elements.append(source)
-        elements.append(
-            make(
-                "capsfilter",
-                "capture-caps",
-                caps=caps(
-                    f"{media},width={self.mode.width},height={self.mode.height},"
-                    f"framerate={self.mode.capture_fps}/1"
-                ),
-            )
+        self.capture_caps = make(
+            "capsfilter",
+            "capture-caps",
+            caps=caps(
+                capture_caps_string(
+                    self.mode.width,
+                    self.mode.height,
+                    self.mode.capture_fps,
+                    getattr(self.mode, "format", ""),
+                    self.mode.mjpeg,
+                )
+            ),
         )
+        elements.append(self.capture_caps)
         if self.mode.mjpeg:
             elements.append(make("jpegdec", "jpeg-decoder"))
         elements.append(make("videoconvert", "capture-convert"))
@@ -219,13 +234,53 @@ class PreviewPipeline:
         if result == Gst.StateChangeReturn.FAILURE:
             self.stop()
             raise PipelineError("не удалось запустить камеру")
+        if result == Gst.StateChangeReturn.ASYNC:
+            state_result, state, _pending = self.pipeline.get_state(5 * Gst.SECOND)
+            if state_result == Gst.StateChangeReturn.FAILURE or state != Gst.State.PLAYING:
+                self.stop()
+                raise PipelineError("камера не перешла в состояние PLAYING")
+        self.actual_mode = self._read_negotiated_mode()
+        if not self.test_pattern:
+            if self.actual_mode is None:
+                self.stop()
+                raise PipelineError("не удалось подтвердить параметры видеопотока (negotiated caps)")
+            if not actual_matches_plan(self.actual_mode, self.mode):
+                actual = self.actual_mode
+                self.stop()
+                raise PipelineError(
+                    "камера не применила выбранный режим "
+                    f"{self.mode.label}; фактически {actual.width}×{actual.height}"
+                    f"@{actual.fps:g} {actual.format}"
+                )
         log.info(
-            "предпросмотр: %s, %s, sink=%s%s",
+            "предпросмотр: %s, %s, подтверждено: %s, sink=%s%s",
             self.camera.name,
             self.mode.label,
+            self.actual_mode,
             self.sink_kind,
             ", размытие" if self.worker else "",
         )
+
+    def _read_negotiated_mode(self) -> ActualMode | None:
+        pads = []
+        if self.capture_caps is not None:
+            pads.append(self.capture_caps.get_static_pad("src"))
+        source = self.pipeline.get_by_name("camera-source")
+        if source is not None:
+            pads.append(source.get_static_pad("src"))
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline:
+            for pad in pads:
+                if pad is None:
+                    continue
+                current = pad.get_current_caps()
+                actual = parse_negotiated_caps(current)
+                if actual is not None:
+                    if current is not None:
+                        self.negotiated_caps_text = current.to_string()
+                    return actual
+            time.sleep(0.02)
+        return None
 
     def stop(self) -> None:
         self._stopping = True

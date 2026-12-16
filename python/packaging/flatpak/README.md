@@ -1,9 +1,9 @@
 # Flatpak
 
-Артефакт: `dist/camera-recorder-0.2.5.flatpak` (собран через
+Артефакт: `dist/camera-recorder-0.3.0.flatpak` (собран через
 `python/scripts/build-flatpak.sh`; установка в систему в этой задаче не
 выполнялась). Проверка выполнялась в каталоге сборки командой
-`flatpak build build/flatpak-0.2.5 ...`.
+`flatpak build build/flatpak-0.3.0 ...`.
 
 Сборка использует `org.gnome.Platform//48` одновременно как SDK и runtime:
 приложение полностью на Python и не компилируется. Runtime содержит
@@ -20,7 +20,7 @@ PyGObject, GTK 4.18.6, GStreamer 1.24.12, GstApp-1.0,
 - `--socket=session-bus` — нужен `Gtk.Application`/GDBus;
 - `PYTHONPATH` включает `/app/share/camera-recorder/vendor`.
 
-Проверено в `flatpak build`: `--version` → 0.2.5, `--diagnostics` (камера,
+Проверено в `flatpak build`: `--version` → 0.3.0, `--diagnostics` (камера,
 микрофон, GstApp, HEVC/H.264/AAC, нативный Wayland), GUI self-test (`ok=true`,
 минималистичный режим, полноэкранный режим, запись HEVC, настройки). В runtime
 отсутствуют `x264enc`/`x265enc` (доступны VA-API и OpenH264), поэтому запись

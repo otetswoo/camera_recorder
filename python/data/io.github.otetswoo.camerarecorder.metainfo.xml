@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.otetswoo.camerarecorder</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Camera Recorder</name>
+  <summary>Webcam preview and recording</summary>
+  <summary xml:lang="ru">Предпросмотр и запись видео с веб-камеры</summary>
+  <description>
+    <p>
+      Camera Recorder shows live video from a webcam and records it to MP4, MKV
+      or WebM files with H.264, H.265, VP9 or AV1 video and optional AAC or Opus
+      audio.
+    </p>
+    <p>
+      The application provides camera selection, manual resolution, frame rate
+      and input format control, focus control through V4L2, background blur when
+      the optional models are available, and a compact minimalist window mode.
+    </p>
+    <p xml:lang="ru">
+      Camera Recorder показывает изображение с веб-камеры и записывает его в
+      файлы MP4, MKV или WebM с видеокодеком H.264, H.265, VP9 или AV1 и
+      необязательным звуком AAC или Opus.
+    </p>
+    <p xml:lang="ru">
+      Приложение позволяет выбирать камеру, вручную задавать разрешение, частоту
+      кадров и формат входного потока, управлять фокусом через V4L2, размывать
+      фон при наличии необязательных моделей и использовать компактный
+      минималистичный режим окна.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.otetswoo.camerarecorder.desktop</launchable>
+  <url type="homepage">https://github.com/otetswoo/camera_recorder</url>
+  <provides>
+    <binary>camera-recorder</binary>
+  </provides>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Recorder</category>
+  </categories>
+  <developer id="io.github.otetswoo">
+    <name>Vladimir Kalyuzhin</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <releases>
+    <release version="0.3.0" date="2026-12-16">
+      <description>
+        <p>Camera profiles, manual camera mode selection and updated GNOME integration.</p>
+      </description>
+    </release>
+  </releases>
+</component>

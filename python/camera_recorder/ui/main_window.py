@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from pathlib import Path
 
 import gi
@@ -22,23 +23,40 @@ from ..camera.focus_worker import FocusWorker
 from ..camera.v4l2 import FocusCapabilities
 from ..config import Config, StoredFocus, StoredProfile
 from ..effects.background_blur import BlurSettings, blur_available
+from ..utils.paths import human_bytes
 from ..video import encoders
 from ..video.preview import PreviewPipeline
-from ..video.profiles import ModePlan, PROFILE_ORDER, build_plan, plan_mode, scaled_bitrate
+from ..video.profiles import (
+    PROFILE_ORDER,
+    PROFILES,
+    ModePlan,
+    ModeSelectionError,
+    available_formats,
+    available_fps,
+    available_resolutions,
+    build_plan,
+    normalize_profile,
+    plan_from_mode,
+    resolve_manual_mode,
+)
 from ..video.session import RecordingPipeline, RecordingPipelineError, SessionOptions
 from .minimal_mode import MinimalPanel
 from .geometry import (
     EDGE_DRAG_MARGIN,
-    MIN_WINDOW_HEIGHT,
-    MIN_WINDOW_WIDTH,
     adaptive_state,
-    fit_window_size,
     is_edge_position,
 )
+from .mic_state import apply_mic_state, mic_state
 from .settings_window import SettingsWindow
-from .widgets import format_duration, icon_button, install_css, level_bar, record_button
+from .widgets import format_duration, icon_button, install_css, record_button
 
 log = logging.getLogger(__name__)
+
+
+def _shorten_label(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: max(1, limit - 1)] + "…"
 
 
 class MainWindow(Gtk.ApplicationWindow):
@@ -67,6 +85,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self._status_token = 0
         self._level_smoothed = 0.0
         self._last_peak_db = -60.0
+        self._mic_activity = False
+        self._mic_active_until = 0.0
+        self._audio_discovered = False
+        self._audio_discovery_error: str | None = None
         self._monitor = None
         self._monitor_snapshot = frozenset()
         self._pending_manual_percent: float | None = None
@@ -76,10 +98,13 @@ class MainWindow(Gtk.ApplicationWindow):
         self._focus_user_value: int | None = None
         self._blur_cache: tuple[bool, str] | None = None
         self._blur_error_reported = False
-        self._normal_size = (config.window_width, config.window_height)
-        self._minimal_resize_id = 0
         self._adaptive_state = "large"
         self._move_gesture = None
+        self._updating_mode = False
+        self._camera_generation = 0
+        self._last_plan: ModePlan | None = None
+        self._last_bitrate = 1200
+        self._recording_meta: dict = {}
 
         self.set_default_size(config.window_width, config.window_height)
         self.add_css_class("camera-window")
@@ -88,6 +113,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.connect("close-request", self._on_close)
         self._setup_monitor()
 
+        self.connect("notify::default-width", self._on_window_resized)
+        self.connect("notify::default-height", self._on_window_resized)
         self._size_id = GLib.timeout_add(250, self._check_size)
         self._timer_id = GLib.timeout_add(400, self._tick)
         GLib.idle_add(self._start_initial_tasks, warning)
@@ -101,7 +128,6 @@ class MainWindow(Gtk.ApplicationWindow):
         self.header.set_title_widget(title)
 
         self.camera_dropdown = Gtk.DropDown(model=Gtk.StringList.new(["Поиск камер…"]))
-        self.camera_dropdown.set_size_request(260, -1)
         self.camera_dropdown.set_tooltip_text("Выбор камеры")
         self.camera_dropdown.connect("notify::selected", self._on_camera_selected)
         self.header.pack_start(self.camera_dropdown)
@@ -121,6 +147,8 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self.picture = Gtk.Picture()
         self.picture.set_content_fit(Gtk.ContentFit.CONTAIN)
+        # Без этого Gtk.Picture может запрашивать размер, близкий к размеру кадра.
+        self.picture.set_can_shrink(True)
         self.picture.set_hexpand(True)
         self.picture.set_vexpand(True)
         self.picture.add_css_class("preview-picture")
@@ -128,14 +156,34 @@ class MainWindow(Gtk.ApplicationWindow):
         self.picture.set_overflow(Gtk.Overflow.HIDDEN)
         self.overlay.set_child(self.picture)
 
-        self.status_label = Gtk.Label(label="Поиск камер…")
+        self.info_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.info_panel.add_css_class("info-panel")
+        self.info_panel.set_halign(Gtk.Align.END)
+        self.info_panel.set_valign(Gtk.Align.START)
+        self.info_panel.set_margin_top(14)
+        self.info_panel.set_margin_start(14)
+        self.info_panel.set_margin_end(14)
+        self.overlay.add_overlay(self.info_panel)
+
+        self.recording_info_label = Gtk.Label(label="", xalign=1)
+        self.recording_info_label.add_css_class("recording-info")
+        self.recording_info_label.set_wrap(True)
+        self.recording_info_label.set_max_width_chars(46)
+        self.recording_info_label.set_natural_wrap_mode(Gtk.NaturalWrapMode.WORD)
+        self.recording_info_label.set_halign(Gtk.Align.END)
+        self.info_panel.append(self.recording_info_label)
+
+        self.status_label = Gtk.Label(label="", xalign=0)
         self.status_label.add_css_class("status-label")
+        self.status_label.set_wrap(True)
+        self.status_label.set_max_width_chars(40)
+        self.status_label.set_natural_wrap_mode(Gtk.NaturalWrapMode.WORD)
         self.status_label.set_halign(Gtk.Align.START)
         self.status_label.set_valign(Gtk.Align.START)
         self.status_label.set_margin_top(14)
         self.status_label.set_margin_start(14)
-        self.status_label.set_wrap(True)
-        self.status_label.set_max_width_chars(70)
+        self.status_label.set_margin_end(14)
+        self.status_label.set_visible(False)
         self.overlay.add_overlay(self.status_label)
 
         self.bottom_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
@@ -154,17 +202,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self.indicator.set_visible(False)
         self.bottom_bar.append(self.indicator)
 
-        self.timer_label = Gtk.Label(label="00:00")
-        self.timer_label.add_css_class("timer-label")
-        self.bottom_bar.append(self.timer_label)
-
-        self.mic_icon = Gtk.Image.new_from_icon_name("audio-input-microphone-symbolic")
+        self.mic_icon = Gtk.Image()
+        self.mic_icon.set_pixel_size(20)
+        apply_mic_state(self.mic_icon, "off", "Микрофон отключён")
         self.bottom_bar.append(self.mic_icon)
-        self.mic_label = Gtk.Label(label="Микрофон")
-        self.mic_label.add_css_class("mic-label")
-        self.bottom_bar.append(self.mic_label)
-        self.level = level_bar()
-        self.bottom_bar.append(self.level)
 
         self.minimal_panel = MinimalPanel(self.toggle_recording, lambda: self.set_minimal(False))
         self.minimal_panel.set_visible(False)
@@ -183,6 +224,10 @@ class MainWindow(Gtk.ApplicationWindow):
         gesture.connect("pressed", self._on_move_pressed)
         self.add_controller(gesture)
         self._move_gesture = gesture
+        self._update_idle_info()
+        self._apply_stream_info_visibility()
+        self._update_audio_indicator()
+        self.connect("map", self._on_main_mapped)
 
     # --------------------------------------------------------------- startup
     def _start_initial_tasks(self, warning: str | None):
@@ -224,9 +269,12 @@ class MainWindow(Gtk.ApplicationWindow):
         old_signature = signature(self.cameras)
         self.cameras = cameras
         if not cameras:
+            self._camera_generation += 1
             self._stop_preview()
             self.camera = None
+            self.plan = None
             self._rebuild_camera_dropdown([])
+            self._sync_mode_controls(None)
             self.show_message("Камеры не найдены. Подключите камеру.", error=False)
             self.record_button.set_sensitive(False)
             return
@@ -255,9 +303,13 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _rebuild_camera_dropdown(self, cameras: list[CameraDevice], current: CameraDevice | None = None) -> None:
         self._updating_camera = True
-        labels = [item.label for item in cameras] or ["Камеры не найдены"]
+        labels = [_shorten_label(item.label, 20) for item in cameras] or ["Камеры не найдены"]
         model = Gtk.StringList.new(labels)
         self.camera_dropdown.set_model(model)
+        if current is not None:
+            self.camera_dropdown.set_tooltip_text(f"Выбор камеры: {current.label}")
+        else:
+            self.camera_dropdown.set_tooltip_text("Выбор камеры")
         if current is not None:
             index = next((i for i, item in enumerate(cameras) if item.id == current.id), 0)
             self.camera_dropdown.set_selected(index)
@@ -277,46 +329,58 @@ class MainWindow(Gtk.ApplicationWindow):
     def switch_camera(self, camera: CameraDevice) -> None:
         if self._busy:
             return
-        if self.recorder is not None:
-            self._stop_recording(after=lambda: self._start_camera(camera))
-        else:
-            self._start_camera(camera)
+        if self.recording or self.recorder is not None:
+            self.show_message(
+                "Во время записи камеру сменить нельзя — остановите запись.", error=True
+            )
+            self._rebuild_camera_dropdown(self.cameras, self.camera)
+            return
+        self._start_camera(camera)
+
+    def _saved_plan_for_camera(self, camera: CameraDevice) -> tuple[str, ModePlan, int, bool, str | None]:
+        modes = list(camera.modes)
+        kind = normalize_profile(self.config.profile)
+        stored = self.config.profile_for(camera.id)
+        warning = None
+        if stored is not None:
+            kind = normalize_profile(stored.kind)
+            if stored.manual:
+                try:
+                    plan = resolve_manual_mode(
+                        modes, stored.width, stored.height, stored.fps, stored.format
+                    )
+                    return kind, plan, stored.bitrate_kbps, True, None
+                except ModeSelectionError as error:
+                    plan, bitrate = build_plan(kind, modes)
+                    warning = (
+                        f"Сохранённый режим камеры недоступен ({error}); "
+                        f"выбран совместимый {plan.label}"
+                    )
+                    return kind, plan, bitrate, False, warning
+            plan, bitrate = build_plan(kind, modes)
+            return kind, plan, bitrate, False, None
+        plan, bitrate = build_plan(kind, modes)
+        return kind, plan, bitrate, False, None
 
     def _start_camera(self, camera: CameraDevice) -> None:
         if not camera.modes:
             self.show_message(f"Камера {camera.name} не сообщила доступные режимы", error=True)
             return
+        if self._recording or self._busy:
+            return
+        self._camera_generation += 1
+        generation = self._camera_generation
+        self._stop_focus_worker()
         self._stop_preview()
         self.camera = camera
         self.config.camera = camera.id
-
-        stored = self.config.profile_for(camera.id)
         try:
-            if stored is not None:
-                # Сохранённый профиль задаёт ориентир, но фактический режим
-                # обязательно сверяется с текущими caps камеры: после
-                # переподключения набор режимов может измениться.
-                plan = plan_mode(list(camera.modes), stored.width, stored.height, stored.fps)
-                bitrate = stored.bitrate_kbps
-                self.config.profile = stored.kind
-            else:
-                plan, bitrate = build_plan(self.config.profile, list(camera.modes))
-        except ValueError as error:
+            kind, plan, bitrate, manual, warning = self._saved_plan_for_camera(camera)
+        except (ModeSelectionError, ValueError) as error:
             self.show_message(str(error), error=True)
+            self.record_button.set_sensitive(False)
+            self._sync_mode_controls(None)
             return
-        bitrate = scaled_bitrate(plan, bitrate)
-        self.config.width, self.config.height = plan.width, plan.height
-        self.config.fps, self.config.mjpeg = plan.target_fps, plan.mjpeg
-        self.config.bitrate_kbps = bitrate
-        self.config.camera_profiles[camera.id] = StoredProfile(
-            kind=self.config.profile,
-            width=plan.width,
-            height=plan.height,
-            fps=plan.target_fps,
-            mjpeg=plan.mjpeg,
-            bitrate_kbps=bitrate,
-        )
-
         self._start_focus(camera)
 
         blur = None
@@ -325,10 +389,34 @@ class MainWindow(Gtk.ApplicationWindow):
             if available:
                 blur = BlurSettings(self.config.blur_strength, self.config.blur_quality, self.config.blur_softness)
             else:
-                self.config.blur_enabled = False
-                self.show_message(f"Размытие отключено: {message}", error=True)
+                # Настройка сохраняется; эффект просто не применяется, пока
+                # компоненты недоступны.
+                self.show_message(f"Размытие недоступно: {message}", error=True)
+        self._busy = True
+        self._set_busy_ui(True, "Применение режима камеры…")
+        self._launch_preview(camera, plan, bitrate, kind, manual, warning, generation, blur)
 
-        try:
+    def _current_blur(self):
+        if not self.config.blur_enabled:
+            return None
+        available, message = blur_available()
+        if available:
+            return BlurSettings(self.config.blur_strength, self.config.blur_quality, self.config.blur_softness)
+        self.show_message(f"Размытие недоступно: {message}", error=True)
+        return None
+
+    def _launch_preview(
+        self,
+        camera: CameraDevice,
+        plan: ModePlan,
+        bitrate: int,
+        kind: str,
+        manual: bool,
+        warning: str | None,
+        generation: int,
+        blur,
+    ) -> None:
+        def work():
             preview = PreviewPipeline(
                 camera,
                 plan,
@@ -337,26 +425,118 @@ class MainWindow(Gtk.ApplicationWindow):
                 on_frame=self._on_fallback_frame,
             )
             preview.start()
-        except Exception as error:  # noqa: BLE001
-            log.exception("не удалось запустить предпросмотр")
-            self.show_message(f"Камера не открылась: {error}", error=True)
-            self.preview = None
-            self.record_button.set_sensitive(False)
-            return
+            return preview
 
-        self.preview = preview
-        self.plan = plan
-        self._set_preview_paintable(preview.paintable())
-        self._apply_adaptive_state(self.get_width())
-        self._schedule_minimal_resize()
-        self.record_button.set_sensitive(True)
-        self.show_message(
-            f"{camera.name}: {plan.label}, {self.config.bitrate_kbps} Кбит/с"
-            + (", размытие" if preview.worker else "")
+        def done(result, error):
+            if generation != self._camera_generation or self.camera is not camera or self._closing:
+                if result is not None:
+                    try:
+                        result.stop()
+                    except Exception:  # noqa: BLE001
+                        pass
+                return
+            self._busy = False
+            self._set_busy_ui(False)
+            if error is not None:
+                log.error("не удалось применить режим %s: %s", plan.label, error)
+                self.preview = None
+                self.plan = None
+                self._last_plan = None
+                self.picture.set_paintable(None)
+                self.record_button.set_sensitive(False)
+                self._sync_mode_controls(None)
+                self.show_message(
+                    f"Режим {plan.label} не применён: {error}. "
+                    "Выберите другой доступный режим.",
+                    error=True,
+                )
+                if self.settings_window is not None:
+                    self.settings_window.refresh()
+                return
+            preview = result
+            actual = preview.actual_mode
+            self.preview = preview
+            self.plan = plan
+            self._last_plan = plan
+            self._last_bitrate = bitrate
+            self.config.profile = normalize_profile(kind)
+            self.config.profile_modified = manual
+            self.config.width, self.config.height = plan.width, plan.height
+            self.config.fps = plan.target_fps
+            self.config.format = plan.format
+            self.config.bitrate_kbps = bitrate
+            self.config.camera_profiles[camera.id] = StoredProfile(
+                kind=self.config.profile,
+                width=plan.width,
+                height=plan.height,
+                fps=plan.target_fps,
+                mjpeg=plan.mjpeg,
+                bitrate_kbps=bitrate,
+                format=plan.format,
+                manual=manual,
+            )
+            self._set_preview_paintable(preview.paintable())
+            self._apply_adaptive_state(self.get_width(), self.get_height())
+            self.record_button.set_sensitive(True)
+            self._sync_mode_controls(plan, actual)
+            self._update_info_label()
+            if warning:
+                self.show_message(warning, error=True)
+            else:
+                self.show_message(f"{camera.name}: предпросмотр запущен")
+            self._save_config()
+            if self.settings_window is not None:
+                self.settings_window.refresh()
+
+        self._run_async(work, done)
+
+    def _sync_mode_controls(self, plan: ModePlan | None, actual=None) -> None:
+        if not self._recording:
+            self._update_idle_info()
+            self._update_audio_indicator()
+
+    def apply_manual_choice(self, width: int, height: int, fps: int, format: str) -> bool:
+        camera = self.camera
+        if camera is None:
+            self.show_message("Сначала выберите камеру", error=True)
+            return False
+        if self._recording or self._busy:
+            self.show_message(
+                "Во время записи или переключения режим камеры изменить нельзя — остановите запись.",
+                error=True,
+            )
+            self._sync_mode_controls(self.plan)
+            return False
+        try:
+            plan = resolve_manual_mode(camera.modes, width, height, fps, format)
+        except ModeSelectionError as error:
+            self.show_message(str(error), error=True)
+            self._sync_mode_controls(self.plan)
+            return False
+        kind = normalize_profile(self.config.profile)
+        bitrate = max(100, min(20000, int(self.config.bitrate_kbps)))
+        self._apply_plan(plan, bitrate, True, kind, f"Режим: {plan.label}")
+        return True
+
+    def _apply_plan(self, plan: ModePlan, bitrate: int, manual: bool, kind: str, message: str) -> None:
+        camera = self.camera
+        if camera is None:
+            return
+        if self._recording or self._busy:
+            self.show_message(
+                "Во время записи режим камеры изменить нельзя — остановите запись.",
+                error=True,
+            )
+            self._sync_mode_controls(self.plan)
+            return
+        self._camera_generation += 1
+        generation = self._camera_generation
+        self._stop_preview()
+        self._busy = True
+        self._set_busy_ui(True, "Переключение режима…")
+        self._launch_preview(
+            camera, plan, bitrate, kind, manual, None, generation, self._current_blur()
         )
-        self._save_config()
-        if self.settings_window is not None:
-            self.settings_window.refresh()
 
     def _stop_preview(self) -> None:
         if self.preview is not None:
@@ -385,6 +565,8 @@ class MainWindow(Gtk.ApplicationWindow):
             self._stop_recording()
         else:
             self._stop_preview()
+            self.plan = None
+            self._sync_mode_controls(None)
 
     # --------------------------------------------------------------- encoders
     def _verify_encoders_async(self) -> None:
@@ -413,10 +595,15 @@ class MainWindow(Gtk.ApplicationWindow):
             return discover_audio(cameras)
 
         def done(result, error):
+            self._audio_discovered = True
             if error is not None:
                 log.warning("обнаружение аудио не удалось: %s", error)
-                return
-            self.audio_devices = result or []
+                self._audio_discovery_error = str(error)
+                self.audio_devices = []
+            else:
+                self._audio_discovery_error = None
+                self.audio_devices = result or []
+            self._update_audio_indicator()
             if self.settings_window is not None:
                 self.settings_window.refresh()
 
@@ -462,6 +649,11 @@ class MainWindow(Gtk.ApplicationWindow):
         output_dir = Path(self.config.output_dir).expanduser()
         audio = self._selected_audio()
         gain = self.config.mic_gain
+        profile_kind = normalize_profile(self.config.profile)
+        requested_codec = self.config.video_codec
+        requested_container = self.config.container
+        requested_audio_codec = self.config.audio_codec
+        audio_bitrate = self.config.audio_bitrate_kbps
         blur = (
             BlurSettings(self.config.blur_strength, self.config.blur_quality, self.config.blur_softness)
             if self.config.blur_enabled
@@ -474,14 +666,35 @@ class MainWindow(Gtk.ApplicationWindow):
         self.picture.set_paintable(None)
 
         def work():
-            info = encoders.select(encoder_pref)
+            warnings: list[str] = []
+            codec = encoders.resolve_codec(requested_codec, profile_kind)
+            info = encoders.select_codec(codec, encoder_pref)
+            container = encoders.compatible_container(info.codec, requested_container)
+            if container.key != requested_container:
+                warnings.append(
+                    f"Контейнер {requested_container} несовместим с {info.codec}; использован {container.title}"
+                )
             audio_device = audio
-            warning = None
+            audio_codec = requested_audio_codec
+            audio_error = None
             if audio_device is not None:
-                ok, message = probe_audio(audio_device)
-                if not ok:
-                    warning = f"Микрофон недоступен ({message}); запись без звука"
+                try:
+                    chosen_audio = encoders.audio_codec_for_container(container.key, requested_audio_codec)
+                    if chosen_audio != requested_audio_codec:
+                        warnings.append(
+                            f"Аудиокодек {requested_audio_codec} несовместим с {container.title}; использован {chosen_audio}"
+                        )
+                    audio_codec = chosen_audio
+                except Exception as error:  # noqa: BLE001
+                    warnings.append(f"Аудиокодек недоступен ({error}); запись без звука")
+                    audio_error = str(error)
                     audio_device = None
+                if audio_device is not None:
+                    ok, message = probe_audio(audio_device)
+                    if not ok:
+                        warnings.append(f"Микрофон недоступен ({message}); запись без звука")
+                        audio_error = message
+                        audio_device = None
             options = SessionOptions(
                 encoder=info,
                 bitrate_kbps=bitrate,
@@ -489,10 +702,25 @@ class MainWindow(Gtk.ApplicationWindow):
                 audio_device=audio_device,
                 audio_gain=gain,
                 blur=blur,
+                container=container.key,
+                audio_codec=audio_codec,
+                audio_bitrate_kbps=audio_bitrate,
             )
             session = RecordingPipeline(camera, plan, options, on_error=self._on_pipeline_error)
             session.start()
-            return session, warning
+            meta = {
+                "codec": info.codec,
+                "encoder": info.factory,
+                "container": container.title,
+                "container_title": container.title,
+                "container_extension": container.extension,
+                "audio": bool(session.audio_active),
+                "audio_codec": audio_codec if session.audio_active else None,
+                "audio_error": audio_error,
+                "plan": plan,
+                "bitrate_kbps": bitrate,
+            }
+            return session, "; ".join(warnings) if warnings else None, meta
 
         def done(result, error):
             self._busy = False
@@ -502,15 +730,18 @@ class MainWindow(Gtk.ApplicationWindow):
                 if self.camera is not None:
                     self._start_camera(self.camera)
                 return
-            session, warning = result
+            session, warning, meta = result
             self.recorder = session
             self.preview = session
             self._recording = True
+            self._recording_meta = meta
+            self._mic_activity = False
+            self._mic_active_until = 0.0
             session.level_callback = self._on_level
             self._set_preview_paintable(session.paintable())
             self._set_busy_ui(False)
             self._update_recording_ui(True)
-            self.timer_label.set_text("00:00")
+            self._update_recording_info(0.0)
             if warning is None and session.audio_error:
                 warning = f"Звук недоступен ({session.audio_error}); запись без звука"
             if warning:
@@ -541,8 +772,10 @@ class MainWindow(Gtk.ApplicationWindow):
             self._busy = False
             self._set_busy_ui(False)
             self._update_recording_ui(False)
-            self.level.set_value(0)
             self._level_smoothed = 0.0
+            self._mic_activity = False
+            self._mic_active_until = 0.0
+            self._update_audio_indicator()
             if error is not None:
                 self.show_message(f"Ошибка остановки записи: {error}", error=True)
             elif result is not None:
@@ -562,20 +795,23 @@ class MainWindow(Gtk.ApplicationWindow):
     def _update_recording_ui(self, recording: bool) -> None:
         self.indicator.set_visible(recording)
         self.minimal_panel.set_recording(recording, self.recorder.elapsed if self.recorder else 0)
+        self.camera_dropdown.set_sensitive(not recording and not self._busy)
         if recording:
             self.record_button.add_css_class("recording")
             self.record_button.set_label("■")
             self.record_button.set_tooltip_text("Остановить запись")
+            self._update_recording_info(self.recorder.elapsed if self.recorder else 0.0)
         else:
             self.record_button.remove_css_class("recording")
             self.record_button.set_label("●")
             self.record_button.set_tooltip_text("Начать запись")
-            self.timer_label.set_text("00:00")
+            self._update_idle_info()
+        self._update_audio_indicator()
 
     def _set_busy_ui(self, busy: bool, message: str | None = None) -> None:
         self.record_button.set_sensitive(not busy)
         self.minimal_panel.set_busy(busy)
-        self.camera_dropdown.set_sensitive(not busy)
+        self.camera_dropdown.set_sensitive(not busy and not self._recording)
         self.settings_button.set_sensitive(not busy)
         if message:
             self.show_message(message)
@@ -587,9 +823,51 @@ class MainWindow(Gtk.ApplicationWindow):
             self.note_blur_runtime_error(str(worker.error))
         if self.recorder is not None:
             elapsed = self.recorder.elapsed
-            self.timer_label.set_text(format_duration(elapsed))
             self.minimal_panel.set_recording(True, elapsed)
+            self._update_recording_info(elapsed)
+        self._update_audio_indicator()
+        self._update_info_label()
         return True
+
+    @staticmethod
+    def _codec_label(codec: str | None) -> str:
+        return {
+            "h264": "H.264",
+            "hevc": "H.265 (HEVC)",
+            "vp9": "VP9",
+            "av1": "AV1",
+            "auto": "авто",
+        }.get(str(codec or "").lower(), str(codec or "—"))
+
+    def _resolved_codec_for_info(self) -> str:
+        try:
+            return encoders.resolve_codec(self.config.video_codec, normalize_profile(self.config.profile))
+        except Exception:  # noqa: BLE001 - информационный блок не должен падать
+            return self.config.video_codec or "auto"
+
+    def _update_idle_info(self) -> None:
+        self._update_info_label()
+
+    def _update_recording_info(self, elapsed: float) -> None:
+        if self.recorder is None:
+            self._update_idle_info()
+            return
+        self._update_info_label(elapsed=elapsed)
+
+    def _update_audio_indicator(self) -> None:
+        state, tooltip = mic_state(
+            audio_enabled=bool(self.config.audio_enabled),
+            recording=self._recording,
+            recording_audio=bool((self._recording_meta or {}).get("audio")),
+            recording_error=(self._recording_meta or {}).get("audio_error"),
+            audio_discovered=self._audio_discovered,
+            audio_devices=self.audio_devices,
+            audio_discovery_error=self._audio_discovery_error,
+            activity=self._mic_activity,
+        )
+        apply_mic_state(self.mic_icon, state, tooltip)
+        self.minimal_panel.set_audio_state(state, tooltip)
+        self._update_info_label()
 
     def _on_level(self, peaks: list[float]) -> None:
         GLib.idle_add(self._update_level, peaks)
@@ -599,14 +877,109 @@ class MainWindow(Gtk.ApplicationWindow):
         self._last_peak_db = peak_db
         amplitude = db_to_amplitude(peak_db)
         self._level_smoothed = 0.65 * self._level_smoothed + 0.35 * amplitude
-        self.level.set_value(self._level_smoothed)
+        now = time.monotonic()
+        if self._recording and amplitude >= 0.03:
+            self._mic_active_until = now + 0.35
+        self._mic_activity = bool(self._recording and now <= self._mic_active_until)
         if self.settings_window is not None:
             self.settings_window.update_level(self._level_smoothed, peak_db)
-        if peak_db > -1.0:
-            self.mic_label.set_text("Перегрузка")
-        elif self._recording:
-            self.mic_label.set_text("Микрофон")
+        self._update_audio_indicator()
         return False
+
+    # ------------------------------------------------- stream information block
+    def _on_main_mapped(self, *_args) -> None:
+        self._apply_stream_info_visibility()
+
+    def _on_window_resized(self, *_args) -> None:
+        self._apply_adaptive_state(self.get_width(), self.get_height())
+
+    def _update_info_label(self, elapsed: float | None = None) -> None:
+        label = getattr(self, "recording_info_label", None)
+        if label is None:
+            return
+        label.set_text(self._stream_info_text(elapsed=elapsed))
+
+    def _stream_info_text(self, elapsed: float | None = None) -> str:
+        camera_name = self.camera.name if self.camera is not None else "—"
+        preview = self.preview
+        actual = getattr(preview, "actual_mode", None) if preview is not None else None
+        if actual is not None:
+            fps = f"{actual.fps:g}" if actual.fps > 0 else "—"
+            stream = f"{actual.width}×{actual.height} · {fps} FPS · {actual.format}"
+            caps = getattr(preview, "negotiated_caps_text", None) or "—"
+        else:
+            stream = "—"
+            caps = "—"
+        meta = self._recording_meta or {}
+        recording = self._recording and self.recorder is not None
+        if recording:
+            codec = self._codec_label(meta.get("codec") or self._resolved_codec_for_info())
+            container = str(meta.get("container_title") or meta.get("container") or "—")
+            extension = str(meta.get("container_extension") or "—")
+            current_elapsed = self.recorder.elapsed if elapsed is None else elapsed
+            size = 0
+            try:
+                part = getattr(self.recorder, "part_path", None)
+                if part is not None and part.exists():
+                    size = part.stat().st_size
+            except OSError:
+                size = 0
+            actual_kbps = (
+                size * 8.0 / current_elapsed / 1000.0
+                if current_elapsed > 0.4 and size > 0
+                else 0.0
+            )
+            size_text = human_bytes(size) if size > 0 else "0 Б"
+            time_text = format_duration(current_elapsed)
+            bitrate_text = f"{actual_kbps:.0f} Кбит/с" if actual_kbps > 0 else "—"
+            if meta.get("audio"):
+                audio_text = f"вкл ({str(meta.get('audio_codec') or self.config.audio_codec).upper()})"
+            elif meta.get("audio_error"):
+                audio_text = f"ошибка: {meta.get('audio_error')}"
+            else:
+                audio_text = "выкл"
+        else:
+            spec = encoders.container_spec(self.config.container)
+            codec = self._codec_label(self._resolved_codec_for_info())
+            container = spec.title
+            extension = spec.extension
+            size_text = "—"
+            time_text = "—"
+            bitrate_text = "—"
+            if self.config.audio_enabled:
+                if self._audio_discovered and not self.audio_devices:
+                    audio_text = f"ошибка: {self._audio_discovery_error or 'микрофон не найден'}"
+                else:
+                    audio_text = f"вкл ({str(self.config.audio_codec).upper()})"
+            else:
+                audio_text = "выкл"
+        state = self._adaptive_state
+        lines = []
+        if state in ("large", "medium", "compact"):
+            lines.append(f"Камера: {camera_name}")
+        lines.append(f"Поток: {stream}")
+        if state in ("large", "medium"):
+            lines.append(f"Caps: {caps}")
+        lines.extend(
+            [
+                f"Кодек: {codec} · {container} (.{extension})",
+                f"Файл: {size_text} · Время: {time_text} · Битрейт: {bitrate_text}",
+                f"Звук: {audio_text}",
+            ]
+        )
+        return "\n".join(lines)
+
+    def _apply_stream_info_visibility(self) -> None:
+        visible = bool(self.config.show_stream_info) and not self._closing
+        self.info_panel.set_visible(visible)
+        if visible:
+            self._update_info_label()
+
+    def set_show_stream_info(self, enabled: bool) -> None:
+        self.config.show_stream_info = bool(enabled)
+        self._apply_stream_info_visibility()
+        self._save_config()
+        self._refresh_settings()
 
     # --------------------------------------------------------------- settings
     def open_settings(self) -> None:
@@ -628,15 +1001,21 @@ class MainWindow(Gtk.ApplicationWindow):
         except OSError as error:
             log.error("не удалось сохранить настройки: %s", error)
             self.show_message(f"Не удалось сохранить настройки: {error}", error=True)
+        if not self._recording and hasattr(self, "recording_info_label"):
+            self._update_idle_info()
+            self._update_audio_indicator()
+        self._update_info_label()
 
     def _remember_profile(self, camera: CameraDevice, plan: ModePlan, bitrate: int) -> None:
         self.config.camera_profiles[camera.id] = StoredProfile(
-            kind=self.config.profile,
+            kind=normalize_profile(self.config.profile),
             width=plan.width,
             height=plan.height,
             fps=plan.target_fps,
             mjpeg=plan.mjpeg,
             bitrate_kbps=bitrate,
+            format=plan.format,
+            manual=self.config.profile_modified,
         )
 
     def _start_focus(self, camera: CameraDevice) -> None:
@@ -792,22 +1171,107 @@ class MainWindow(Gtk.ApplicationWindow):
         self._refresh_settings()
 
     def set_profile(self, key: str) -> None:
-        if key == self.config.profile:
+        key = normalize_profile(key)
+        if self._recording or self._busy:
+            self.show_message(
+                "Во время записи профиль изменить нельзя — остановите запись.", error=True
+            )
+            self._sync_mode_controls(self.plan)
+            self._refresh_settings()
             return
-        self.config.profile = key
-        self._save_config()
         if self.camera is not None:
-            self._restart_preview()
+            try:
+                plan, bitrate = build_plan(key, list(self.camera.modes))
+            except (ModeSelectionError, ValueError) as error:
+                self.show_message(str(error), error=True)
+                self._sync_mode_controls(self.plan)
+                return
+            self._apply_plan(plan, bitrate, False, key, f"Профиль: {PROFILES[key].title}")
+            return
+        self.config.defaults_for_profile(key)
+        self._save_config()
+        self._sync_mode_controls(self.plan)
+        self._refresh_settings()
+
+    def _reject_setting_during_recording(self, label: str) -> bool:
+        if self._recording or self._busy:
+            self.show_message(
+                f"Во время записи нельзя изменить {label} — остановите запись.", error=True
+            )
+            self._refresh_settings()
+            return True
+        return False
+
+    def _mark_profile_modified(self) -> None:
+        self.config.profile_modified = True
+        camera = self.camera
+        if camera is not None:
+            stored = self.config.camera_profiles.get(camera.id)
+            if stored is not None:
+                stored.bitrate_kbps = self.config.bitrate_kbps
+                stored.manual = True
+
+    def set_bitrate_kbps(self, value: int) -> None:
+        if self._reject_setting_during_recording("видеобитрейт"):
+            return
+        self.config.bitrate_kbps = max(100, min(20000, int(value)))
+        self._mark_profile_modified()
+        self._last_bitrate = self.config.bitrate_kbps
+        self._save_config()
+        self._sync_mode_controls(self.plan, getattr(self.preview, "actual_mode", None))
+        self._refresh_settings()
+
+    def set_video_codec(self, codec: str) -> None:
+        if self._reject_setting_during_recording("видеокодек"):
+            return
+        if codec not in ("auto", "h264", "hevc", "vp9", "av1"):
+            return
+        self.config.video_codec = codec
+        self._save_config()
+        self._refresh_settings()
+
+    def set_container(self, container: str) -> None:
+        if self._reject_setting_during_recording("контейнер"):
+            return
+        if container not in encoders.CONTAINERS:
+            return
+        self.config.container = container
+        self._save_config()
+        self._refresh_settings()
+
+    def set_audio_codec(self, codec: str) -> None:
+        if self._reject_setting_during_recording("аудиокодек"):
+            return
+        if codec not in ("aac", "opus"):
+            return
+        self.config.audio_codec = codec
+        self._save_config()
+        self._refresh_settings()
+
+    def set_audio_bitrate_kbps(self, value: int) -> None:
+        if self._reject_setting_during_recording("аудиобитрейт"):
+            return
+        self.config.audio_bitrate_kbps = max(32, min(512, int(value)))
+        self._save_config()
+        self._refresh_settings()
 
     def set_encoder(self, factory: str) -> None:
+        if self._reject_setting_during_recording("кодировщик"):
+            return
         self.config.encoder = factory
         self._save_config()
 
     def set_audio_enabled(self, enabled: bool) -> None:
+        if self._reject_setting_during_recording("запись звука"):
+            self._refresh_settings()
+            return
         self.config.audio_enabled = enabled
         self._save_config()
 
     def set_audio_device(self, device_id: str | None) -> None:
+        if self._reject_setting_during_recording("микрофон"):
+            self._refresh_settings()
+            return
         self.config.audio_device = device_id
         self._save_config()
 
@@ -872,18 +1336,12 @@ class MainWindow(Gtk.ApplicationWindow):
         self._refresh_settings()
 
     def _restart_preview(self) -> None:
-        if self.camera is None:
+        if self.camera is None or self.recording or self.recorder is not None:
             return
-        camera = self.camera
-        if self.recorder is not None:
-            self._stop_recording(after=lambda: self._start_camera(camera))
-        else:
-            self._start_camera(camera)
+        self._start_camera(self.camera)
 
     # ------------------------------------------------------------- minimal UI
     def set_minimal(self, enabled: bool) -> None:
-        if enabled and not self._minimal:
-            self._normal_size = (self.get_width(), self.get_height())
         self._minimal = enabled
         self.header.set_visible(not enabled)
         self.bottom_bar.set_visible(not enabled)
@@ -896,64 +1354,10 @@ class MainWindow(Gtk.ApplicationWindow):
         if enabled:
             self.minimal_panel.set_recording(self._recording, self.recorder.elapsed if self.recorder else 0)
             self.minimal_panel.grab_focus()
-            self._schedule_minimal_resize()
         else:
-            width, height = self._normal_size
-            if width > 0 and height > 0:
-                self.set_default_size(width, height)
-            self._apply_adaptive_state(width or self.get_width())
             self.record_button.grab_focus()
+        self._apply_adaptive_state(self.get_width(), self.get_height())
         self._save_config()
-
-    def _screen_available_size(self) -> tuple[int, int]:
-        try:
-            display = Gdk.Display.get_default()
-            surface = self.get_surface()
-            monitor = display.get_monitor_at_surface(surface) if display and surface else None
-            if monitor is None and display is not None:
-                monitors = display.get_monitors()
-                if monitors is not None and monitors.get_n_items() > 0:
-                    monitor = monitors.get_item(0)
-            if monitor is not None:
-                geometry = monitor.get_geometry()
-                return max(MIN_WINDOW_WIDTH, int(geometry.width * 0.92)), max(
-                    MIN_WINDOW_HEIGHT, int(geometry.height * 0.88)
-                )
-        except Exception as error:  # noqa: BLE001 - геометрия не критична
-            log.debug("не удалось получить геометрию монитора: %s", error)
-        return 1280, 720
-
-    def _schedule_minimal_resize(self) -> None:
-        if not self._minimal or self.plan is None:
-            return
-        if self._minimal_resize_id:
-            return
-        self._minimal_resize_id = GLib.timeout_add(120, self._apply_minimal_size)
-
-    def _apply_minimal_size(self) -> bool:
-        self._minimal_resize_id = 0
-        if not self._minimal or self.plan is None:
-            return False
-        available_width, available_height = self._screen_available_size()
-        preferred = self.get_width() if self.get_width() > 0 else None
-        target = fit_window_size(
-            self.plan.width,
-            self.plan.height,
-            available_width,
-            available_height,
-            preferred_width=preferred,
-        )
-        if abs(self.get_width() - target.width) > 2 or abs(self.get_height() - target.height) > 2:
-            log.info(
-                "минималистичный режим: окно %dx%d под видео %dx%d",
-                target.width,
-                target.height,
-                self.plan.width,
-                self.plan.height,
-            )
-            self.set_default_size(target.width, target.height)
-        self._apply_adaptive_state(target.width)
-        return False
 
     def _is_interactive_widget(self, widget) -> bool:
         interactive_types = (
@@ -1019,20 +1423,16 @@ class MainWindow(Gtk.ApplicationWindow):
         return False
 
     def _check_size(self) -> bool:
-        self._apply_adaptive_state(self.get_width())
+        self._apply_adaptive_state(self.get_width(), self.get_height())
         return True
 
-    def set_adaptive_state_for_test(self, width: int) -> str:
+    def set_adaptive_state_for_test(self, width: int, height: int | None = None) -> str:
         """Публичная точка для GUI-проверки порогов без изменения окна."""
-        self._apply_adaptive_state(width)
+        self._apply_adaptive_state(width, height)
         return self._adaptive_state
 
-    def _apply_adaptive_state(self, width: int) -> None:
-        state = adaptive_state(width)
-        if state == self._adaptive_state and self.has_css_class(f"size-{state}"):
-            # Размеры/видимость могли измениться вручную; обновляем их, но не
-            # трогаем классы повторно без необходимости.
-            pass
+    def _apply_adaptive_state(self, width: int, height: int | None = None) -> None:
+        state = adaptive_state(width, height)
         for name in ("large", "medium", "compact", "tiny"):
             if name == state:
                 self.add_css_class(f"size-{name}")
@@ -1042,17 +1442,27 @@ class MainWindow(Gtk.ApplicationWindow):
         spacing = {"large": 12, "medium": 8, "compact": 6, "tiny": 4}[state]
         self.bottom_bar.set_spacing(spacing)
         self.bottom_bar.set_margin_bottom({"large": 18, "medium": 14, "compact": 10, "tiny": 8}[state])
-        show_mic = state == "large"
-        show_timer = state in ("large", "medium", "compact")
-        self.mic_label.set_visible(show_mic)
-        self.mic_icon.set_visible(show_mic)
-        self.timer_label.set_visible(show_timer)
-        dropdown_sizes = {"large": 260, "medium": 210, "compact": 160, "tiny": 120}
-        self.camera_dropdown.set_size_request(dropdown_sizes[state], -1)
+        self.mic_icon.set_visible(True)
         title = self.header.get_title_widget()
         if title is not None:
-            title.set_visible(state in ("large", "medium"))
+            title.set_visible(state == "large")
+        self.minimal_button.set_visible(state != "tiny")
+        margins = {"large": 14, "medium": 10, "compact": 8, "tiny": 6}
+        self.info_panel.set_margin_top(margins[state])
+        self.info_panel.set_margin_start(margins[state])
+        self.info_panel.set_margin_end(margins[state])
+        self.status_label.set_margin_top(margins[state])
+        self.status_label.set_margin_start(margins[state])
+        self.status_label.set_margin_end(margins[state])
+        self.recording_info_label.set_max_width_chars(
+            {"large": 46, "medium": 40, "compact": 32, "tiny": 26}[state]
+        )
+        self.status_label.set_max_width_chars(
+            {"large": 44, "medium": 38, "compact": 30, "tiny": 24}[state]
+        )
         self.minimal_panel.set_adaptive(state)
+        self._update_info_label()
+        self._update_audio_indicator()
 
     # ----------------------------------------------------------------- status
     def show_message(self, text: str, error: bool = False) -> None:
@@ -1113,9 +1523,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._closing:
             return False
         self._closing = True
-        if self._minimal:
-            self.config.window_width, self.config.window_height = self._normal_size
-        else:
+        if self.get_width() > 0 and self.get_height() > 0:
             self.config.window_width = self.get_width()
             self.config.window_height = self.get_height()
         self._save_config()
@@ -1137,9 +1545,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 pass
             self._monitor = None
         self._stop_preview()
-        if self._minimal:
-            self.config.window_width, self.config.window_height = self._normal_size
-        else:
+        if self.get_width() > 0 and self.get_height() > 0:
             self.config.window_width = self.get_width()
             self.config.window_height = self.get_height()
         self._save_config()

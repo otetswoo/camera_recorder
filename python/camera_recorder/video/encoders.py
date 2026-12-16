@@ -1,4 +1,4 @@
-"""Обнаружение видеокодировщиков и проверка их реальной работоспособности."""
+"""Обнаружение видеокодировщиков, контейнеров и проверка их работоспособности."""
 
 from __future__ import annotations
 
@@ -18,8 +18,15 @@ log = logging.getLogger(__name__)
 
 CODEC_HEVC = "hevc"
 CODEC_H264 = "h264"
+CODEC_VP9 = "vp9"
+CODEC_AV1 = "av1"
 
-PARSERS = {CODEC_HEVC: "h265parse", CODEC_H264: "h264parse"}
+PARSERS = {
+    CODEC_HEVC: "h265parse",
+    CODEC_H264: "h264parse",
+    CODEC_VP9: "vp9parse",
+    CODEC_AV1: "av1parse",
+}
 
 PREFERRED: tuple[tuple[str, str, str, bool], ...] = (
     ("vah265enc", "VA-API HEVC", CODEC_HEVC, True),
@@ -32,6 +39,12 @@ PREFERRED: tuple[tuple[str, str, str, bool], ...] = (
     ("v4l2h264enc", "V4L2 H.264", CODEC_H264, True),
     ("x264enc", "x264", CODEC_H264, False),
     ("openh264enc", "OpenH264", CODEC_H264, False),
+    ("vp9enc", "VP9", CODEC_VP9, False),
+    ("v4l2vp9enc", "V4L2 VP9", CODEC_VP9, True),
+    ("vaapivp9enc", "VA-API VP9", CODEC_VP9, True),
+    ("aomenc", "AV1 (aomenc)", CODEC_AV1, False),
+    ("svtav1enc", "AV1 (SVT-AV1)", CODEC_AV1, False),
+    ("rav1enc", "AV1 (rav1e)", CODEC_AV1, False),
 )
 
 _HARDWARE_PREFIXES = ("vah", "vaapi", "nv", "v4l2", "msdk", "qsv", "amf", "omx", "d3d")
@@ -51,7 +64,12 @@ class EncoderInfo:
 
     @property
     def label(self) -> str:
-        codec = "H.265 (HEVC)" if self.codec == CODEC_HEVC else "H.264"
+        codec = {
+            CODEC_HEVC: "H.265 (HEVC)",
+            CODEC_H264: "H.264",
+            CODEC_VP9: "VP9",
+            CODEC_AV1: "AV1",
+        }.get(self.codec, self.codec)
         kind = "аппаратный" if self.hardware else "программный"
         return f"{self.title} ({codec}, {kind})"
 
@@ -70,15 +88,51 @@ class EncoderInfo:
         return PARSERS[self.codec]
 
 
+@dataclass(frozen=True)
+class ContainerSpec:
+    key: str
+    title: str
+    muxer: str
+    extension: str
+    video_codecs: tuple[str, ...]
+    audio_codecs: tuple[str, ...]
+
+
+CONTAINERS: dict[str, ContainerSpec] = {
+    "mp4": ContainerSpec("mp4", "MP4", "mp4mux", "mp4", (CODEC_H264, CODEC_HEVC), ("aac",)),
+    "mkv": ContainerSpec(
+        "mkv", "MKV", "matroskamux", "mkv", (CODEC_H264, CODEC_HEVC, CODEC_VP9, CODEC_AV1), ("aac", "opus")
+    ),
+    "webm": ContainerSpec(
+        "webm", "WebM", "webmmux", "webm", (CODEC_VP9, CODEC_AV1), ("opus",)
+    ),
+}
+
+AUDIO_ENCODERS: dict[str, tuple[tuple[str, str, str, float], ...]] = {
+    "aac": (
+        ("avenc_aac", "AAC (libav)", "aacparse", 1.0),
+        ("voaacenc", "AAC", "aacparse", 1.0),
+        ("faac", "AAC (FAAC)", "aacparse", 1.0),
+    ),
+    "opus": (
+        ("opusenc", "Opus", "opusparse", 1.0),
+        ("avenc_opus", "Opus (libav)", "opusparse", 1.0),
+    ),
+}
+
+
 def _registry_names() -> set[str]:
     ensure_gst()
     registry = Gst.Registry.get()
     names: set[str] = set()
     for factory in registry.get_feature_list(Gst.ElementFactory):
         name = factory.get_name()
-        if name.endswith("enc") and ("264" in name or "265" in name or "hevc" in name):
-            if not any(part in name for part in ("parse", "pay", "demux", "mux")):
-                names.add(name)
+        if not name.endswith("enc"):
+            continue
+        if any(part in name for part in ("parse", "pay", "demux", "mux")):
+            continue
+        if any(token in name for token in ("264", "265", "hevc", "vp9", "av1")):
+            names.add(name)
     return names
 
 
@@ -86,14 +140,23 @@ def _extra_candidates() -> list[tuple[str, str, str, bool]]:
     known = {item[0] for item in PREFERRED}
     result: list[tuple[str, str, str, bool]] = []
     for name in sorted(_registry_names() - known):
-        codec = CODEC_HEVC if ("265" in name or "hevc" in name) else CODEC_H264
+        if "265" in name or "hevc" in name:
+            codec = CODEC_HEVC
+        elif "264" in name:
+            codec = CODEC_H264
+        elif "vp9" in name:
+            codec = CODEC_VP9
+        elif "av1" in name:
+            codec = CODEC_AV1
+        else:
+            continue
         hardware = name.startswith(_HARDWARE_PREFIXES)
         title = name
         try:
             factory = Gst.ElementFactory.find(name)
             if factory is not None:
                 title = factory.get_metadata("long-name") or name
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
         result.append((name, title, codec, hardware))
     return result
@@ -103,7 +166,11 @@ def detect() -> list[EncoderInfo]:
     ensure_gst()
     candidates = list(PREFERRED) + _extra_candidates()
     result: list[EncoderInfo] = []
+    seen: set[str] = set()
     for factory, title, codec, hardware in candidates:
+        if factory in seen:
+            continue
+        seen.add(factory)
         available = (
             Gst.ElementFactory.find(factory) is not None
             and Gst.ElementFactory.find(PARSERS[codec]) is not None
@@ -127,8 +194,8 @@ def probe(factory: str, codec: str, timeout: float = 5.0) -> None:
         raise PipelineError(f"Неизвестный кодек: {codec}")
     pipeline = Gst.Pipeline.new(f"probe-{factory}")
     elements = [
-        make("videotestsrc", num_buffers=20, is_live=False),
-        make("capsfilter", caps=Gst.Caps.from_string("video/x-raw,width=640,height=480,framerate=15/1")),
+        make("videotestsrc", num_buffers=10, is_live=False),
+        make("capsfilter", caps=Gst.Caps.from_string("video/x-raw,width=320,height=180,framerate=10/1")),
         make("videoconvert"),
         make(factory),
         make(parser_name),
@@ -144,7 +211,12 @@ def probe(factory: str, codec: str, timeout: float = 5.0) -> None:
     encoder = elements[3]
     if encoder.find_property("bitrate") is not None:
         try:
-            encoder.set_property("bitrate", 500)
+            encoder.set_property("bitrate", 400)
+        except (TypeError, ValueError):
+            pass
+    elif encoder.find_property("target-bitrate") is not None:
+        try:
+            encoder.set_property("target-bitrate", 1_500_000)
         except (TypeError, ValueError):
             pass
 
@@ -205,6 +277,10 @@ def invalidate() -> None:
         _CACHE = None
 
 
+def _usable(info: EncoderInfo) -> bool:
+    return info.available and not info.error
+
+
 def select_auto() -> EncoderInfo:
     with _CACHE_LOCK:
         cached = _CACHE
@@ -219,24 +295,64 @@ def select_auto() -> EncoderInfo:
     )
 
 
+def resolve_codec(requested: str, profile: str) -> str:
+    key = (requested or "auto").strip().lower()
+    if key != "auto":
+        if key not in PARSERS:
+            raise PipelineError(f"Неизвестный видеокодек: {requested}")
+        return key
+    if profile == "high" and any(item.codec == CODEC_HEVC and item.available for item in detect()):
+        return CODEC_HEVC
+    return CODEC_H264
+
+
+def select_codec(codec: str, preference: str = "auto") -> EncoderInfo:
+    """Выбирает работоспособный кодировщик указанного кодека."""
+    if codec not in PARSERS:
+        raise PipelineError(f"Неизвестный видеокодек: {codec}")
+    with _CACHE_LOCK:
+        infos = list(_CACHE) if _CACHE is not None else detect()
+    if preference and preference != "auto":
+        info = next((item for item in detect() if item.factory == preference), None)
+        if info is None:
+            raise PipelineError(f"Кодировщик «{preference}» не установлен")
+        if info.codec != codec:
+            raise PipelineError(
+                f"Кодировщик {info.factory} кодирует {info.codec}, а выбран кодек {codec}"
+            )
+        if not info.available:
+            raise PipelineError(f"Кодировщик «{preference}» недоступен: нет элемента или парсера")
+        if info.error:
+            raise PipelineError(f"Кодировщик «{preference}» не прошёл проверку: {info.error}")
+        if not info.verified:
+            probe(info.factory, info.codec)
+            info = replace(info, verified=True)
+        return info
+
+    candidates = [
+        item for item in infos if item.codec == codec and _usable(item)
+    ]
+    candidates.sort(key=lambda item: (not item.verified, not item.hardware))
+    for info in candidates:
+        if info.verified:
+            return info
+        try:
+            probe(info.factory, info.codec)
+            return replace(info, verified=True, error=None)
+        except Exception as error:  # noqa: BLE001
+            log.warning("кодировщик %s не прошёл проверку: %s", info.factory, error)
+    raise PipelineError(
+        f"Нет работоспособного кодировщика для {codec}. Установите соответствующий плагин GStreamer."
+    )
+
+
 def select(preference: str | None) -> EncoderInfo:
     if not preference or preference == "auto":
         return select_auto()
-    with _CACHE_LOCK:
-        cached = list(_CACHE) if _CACHE is not None else detect()
-    info = next((item for item in cached if item.factory == preference), None)
-    if info is None:
-        info = next((item for item in detect() if item.factory == preference), None)
+    info = next((item for item in detect() if item.factory == preference), None)
     if info is None:
         raise PipelineError(f"Кодировщик «{preference}» не установлен")
-    if not info.available:
-        raise PipelineError(f"Кодировщик «{preference}» недоступен: нет элемента или парсера")
-    if info.error:
-        raise PipelineError(f"Кодировщик «{preference}» не прошёл проверку: {info.error}")
-    if not info.verified:
-        probe(info.factory, info.codec)
-        info = replace(info, verified=True)
-    return info
+    return select_codec(info.codec, preference)
 
 
 def clamp_bitrate(factory: str, requested: int) -> int:
@@ -246,7 +362,65 @@ def clamp_bitrate(factory: str, requested: int) -> int:
         raise PipelineError(f"Кодировщик {factory} недоступен")
     spec = element.find_property("bitrate")
     if spec is None:
-        raise PipelineError(f"Кодировщик {factory} не поддерживает битрейт")
+        spec = element.find_property("target-bitrate")
+    if spec is None:
+        return int(requested)
     minimum = getattr(spec, "minimum", 1)
     maximum = getattr(spec, "maximum", 2_000_000)
-    return int(max(minimum, min(maximum, requested)))
+    return int(max(minimum, min(maximum, int(requested))))
+
+
+def set_encoder_bitrate(element: Gst.Element, kbps: int) -> int:
+    """Устанавливает битрейт с учётом единиц свойств разных кодировщиков (кбит/с или бит/с)."""
+    requested = max(1, int(kbps))
+    if element.find_property("bitrate") is not None:
+        element.set_property("bitrate", requested)
+        return requested
+    if element.find_property("target-bitrate") is not None:
+        # vp9enc ожидает бит/с; для target-bitrate>100000 считаем единицы бит/с.
+        element.set_property("target-bitrate", requested * 1000)
+        return requested
+    raise PipelineError(f"Кодировщик {element.get_name()} не поддерживает битрейт")
+
+
+def container_spec(key: str) -> ContainerSpec:
+    return CONTAINERS.get((key or "mp4").strip().lower(), CONTAINERS["mp4"])
+
+
+def container_available(key: str) -> bool:
+    ensure_gst()
+    spec = container_spec(key)
+    return Gst.ElementFactory.find(spec.muxer) is not None
+
+
+def compatible_container(codec: str, requested: str) -> ContainerSpec:
+    key = (requested or "mp4").strip().lower()
+    spec = CONTAINERS.get(key)
+    if spec is not None and codec in spec.video_codecs and container_available(key):
+        return spec
+    # Подбираем ближайший контейнер, совместимый с кодеком.
+    for fallback in ("mp4", "mkv", "webm"):
+        candidate = CONTAINERS[fallback]
+        if codec in candidate.video_codecs and container_available(fallback):
+            return candidate
+    raise PipelineError(f"Нет доступного контейнера GStreamer для кодека {codec}")
+
+
+def audio_encoder_available(codec: str) -> bool:
+    ensure_gst()
+    entries = AUDIO_ENCODERS.get(codec, ())
+    for factory, _title, parser, _scale in entries:
+        if Gst.ElementFactory.find(factory) is not None and Gst.ElementFactory.find(parser) is not None:
+            return True
+    return False
+
+
+def audio_codec_for_container(container: str, requested: str) -> str:
+    spec = container_spec(container)
+    key = (requested or "aac").strip().lower()
+    if key in spec.audio_codecs and audio_encoder_available(key):
+        return key
+    for fallback in spec.audio_codecs:
+        if audio_encoder_available(fallback):
+            return fallback
+    raise PipelineError(f"Нет доступного аудиокодека для контейнера {spec.title}")

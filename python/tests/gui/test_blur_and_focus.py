@@ -262,3 +262,41 @@ def test_focus_controls_absent_for_camera_without_v4l2_focus():
         settings.destroy()
         stub.destroy()
         _pump(0.1)
+
+
+def test_settings_has_all_recording_controls_and_about():
+    from camera_recorder import APP_ID, PROJECT_URL, __version__
+
+    stub = StubMain()
+    settings = _make(stub)
+    required = (
+        "profile_dropdown",
+        "resolution_dropdown",
+        "fps_dropdown",
+        "format_dropdown",
+        "codec_dropdown",
+        "bitrate_spin",
+        "container_dropdown",
+        "audio_enabled",
+        "audio_dropdown",
+        "audio_codec_dropdown",
+        "audio_bitrate_spin",
+        "folder_label",
+        "about_name_label",
+        "about_version_label",
+        "about_description_label",
+    )
+    for name in required:
+        assert hasattr(settings, name), name
+    assert settings.about_name_label.get_text() == "Camera Recorder"
+    assert __version__ in settings.about_version_label.get_text()
+    assert "веб-камер" in settings.about_description_label.get_text().lower()
+    if PROJECT_URL:
+        assert settings.about_link_button is not None
+        assert settings.about_link_button.get_uri() == PROJECT_URL
+    else:
+        assert settings.about_link_button is None
+        assert hasattr(settings, "about_link_label")
+    settings.close()
+    _pump(0.2)
+    assert stub.settings_window is None if hasattr(stub, "settings_window") else True

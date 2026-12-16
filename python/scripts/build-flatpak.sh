@@ -2,8 +2,8 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PROJECT=$(dirname "$ROOT")
-APP=org.camera_recorder.CameraRecorder
-BUILD="$PROJECT/build/flatpak-0.2.5"
+APP=io.github.otetswoo.camerarecorder
+BUILD="$PROJECT/build/flatpak-0.3.0"
 REPO="$PROJECT/build/flatpak-repo"
 VENDOR="$ROOT/.blur-deps"
 
@@ -18,7 +18,7 @@ cp -a "$ROOT/camera_recorder" "$ROOT/models" "$ROOT/data" "$ROOT/docs" \
       "$BUILD/files/source/"
 cp -a "$PROJECT/pyproject.toml" "$PROJECT/LICENSE" "$PROJECT/THIRD_PARTY_NOTICES.md" \
       "$PROJECT/LICENSES" "$BUILD/files/source/"
-flatpak build "$BUILD" sh -c 'set -e; install -d /app/share/camera-recorder /app/bin /app/share/applications /app/share/icons/hicolor/scalable/apps; cp -a /app/source/camera_recorder /app/source/models /app/source/data /app/source/docs /app/source/README.md /app/source/LICENSE /app/source/THIRD_PARTY_NOTICES.md /app/source/LICENSES /app/share/camera-recorder/; install -m755 /app/source/packaging/camera-recorder /app/bin/camera-recorder; install -m644 /app/source/data/camera-recorder.desktop /app/share/applications/org.camera_recorder.CameraRecorder.desktop; sed -i "s/^Icon=camera-recorder$/Icon=org.camera_recorder.CameraRecorder/" /app/share/applications/org.camera_recorder.CameraRecorder.desktop; install -m644 /app/source/data/camera-recorder.svg /app/share/icons/hicolor/scalable/apps/org.camera_recorder.CameraRecorder.svg; rm -rf /app/source'
+flatpak build "$BUILD" sh -c 'set -e; install -d /app/share/camera-recorder /app/bin /app/share/applications /app/share/icons/hicolor /app/share/metainfo; cp -a /app/source/camera_recorder /app/source/models /app/source/data /app/source/docs /app/source/README.md /app/source/LICENSE /app/source/THIRD_PARTY_NOTICES.md /app/source/LICENSES /app/share/camera-recorder/; install -m755 /app/source/packaging/camera-recorder /app/bin/camera-recorder; install -m644 /app/source/data/io.github.otetswoo.camerarecorder.desktop /app/share/applications/io.github.otetswoo.camerarecorder.desktop; install -m644 /app/source/data/io.github.otetswoo.camerarecorder.metainfo.xml /app/share/metainfo/io.github.otetswoo.camerarecorder.metainfo.xml; cp -a /app/source/data/icons/hicolor/. /app/share/icons/hicolor/; rm -rf /app/source'
 if [ -d "$VENDOR" ]; then
     mkdir -p "$BUILD/files/share/camera-recorder/vendor"
     cp -a "$VENDOR/numpy" "$VENDOR/numpy.libs" "$VENDOR/cv2" "$VENDOR/onnxruntime" \
@@ -37,4 +37,4 @@ flatpak build-finish "$BUILD" --command=camera-recorder --share=ipc \
 rm -rf "$REPO"; mkdir -p "$REPO"
 flatpak build-export "$REPO" "$BUILD"
 mkdir -p "$PROJECT/dist"
-flatpak build-bundle "$REPO" "$PROJECT/dist/camera-recorder-0.2.5.flatpak" "$APP"
+flatpak build-bundle "$REPO" "$PROJECT/dist/camera-recorder-0.3.0.flatpak" "$APP"

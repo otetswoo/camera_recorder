@@ -32,8 +32,18 @@ from ..utils.paths import (
     recording_file_name,
     unique_path,
 )
-from .encoders import EncoderInfo, clamp_bitrate
-from .pipeline import PipelineError, add_all, caps, ensure_gst, make
+from .encoders import EncoderInfo, clamp_bitrate, container_spec, set_encoder_bitrate
+from .pipeline import (
+    ActualMode,
+    PipelineError,
+    actual_matches_plan,
+    add_all,
+    caps,
+    capture_caps_string,
+    ensure_gst,
+    make,
+    parse_negotiated_caps,
+)
 from .profiles import ModePlan
 
 log = logging.getLogger(__name__)
@@ -54,6 +64,9 @@ class SessionOptions:
     audio_device: AudioDevice | None = None
     audio_gain: int = 100
     blur: BlurSettings | None = None
+    container: str = "mp4"
+    audio_codec: str = "aac"
+    audio_bitrate_kbps: int = 128
 
 
 class RecordingPipeline:
@@ -87,6 +100,10 @@ class RecordingPipeline:
         self._paintable = None
         self._texture = None
         self.preview_sink = None
+        self.capture_caps = None
+        self.actual_mode: ActualMode | None = None
+        self.negotiated_caps_text: str | None = None
+        self.mux_name = "mp4mux"
         self._started = 0.0
         self.pipeline = Gst.Pipeline.new("camera-recording")
         self.output_dir = options.output_dir.expanduser()
@@ -105,7 +122,8 @@ class RecordingPipeline:
             raise RecordingPipelineError(
                 f"Недостаточно свободного места в {self.output_dir}: доступно {human_bytes(free)}"
             )
-        self.final_path = unique_path(self.output_dir, recording_file_name())
+        extension = container_spec(self.options.container).extension
+        self.final_path = unique_path(self.output_dir, recording_file_name(extension=extension))
         self.part_path = part_path_for(self.final_path)
 
     # ------------------------------------------------------------------ build
@@ -113,21 +131,23 @@ class RecordingPipeline:
         elements: list[Gst.Element] = []
         if self.test_pattern:
             source = make("videotestsrc", "camera-source", is_live=True, pattern="smpte")
-            media = "video/x-raw"
         else:
             source = make("v4l2src", "camera-source", device=self.camera.path, do_timestamp=True)
-            media = "image/jpeg" if self.mode.mjpeg else "video/x-raw"
         elements.append(source)
-        elements.append(
-            make(
-                "capsfilter",
-                "capture-caps",
-                caps=caps(
-                    f"{media},width={self.mode.width},height={self.mode.height},"
-                    f"framerate={self.mode.capture_fps}/1"
-                ),
-            )
+        self.capture_caps = make(
+            "capsfilter",
+            "capture-caps",
+            caps=caps(
+                capture_caps_string(
+                    self.mode.width,
+                    self.mode.height,
+                    self.mode.capture_fps,
+                    getattr(self.mode, "format", ""),
+                    self.mode.mjpeg,
+                )
+            ),
         )
+        elements.append(self.capture_caps)
         if self.mode.mjpeg:
             elements.append(make("jpegdec", "jpeg-decoder"))
         elements.append(make("videoconvert", "capture-convert"))
@@ -216,10 +236,11 @@ class RecordingPipeline:
         )
         convert = make("videoconvert", "record-convert")
         encoder = make(self.options.encoder.factory, "record-encoder")
-        if encoder.find_property("bitrate") is not None:
-            encoder.set_property("bitrate", self.bitrate)
+        self.bitrate = set_encoder_bitrate(encoder, self.bitrate)
         parser = make(self.options.encoder.parser, "record-parser")
-        mux = make("mp4mux", "record-mux")
+        container = container_spec(self.options.container)
+        mux = make(container.muxer, "record-mux")
+        self.mux_name = container.muxer
         filesink = make("filesink", "record-file")
         filesink.set_property("location", str(self.part_path))
         filesink.set_property("sync", False)
@@ -228,9 +249,16 @@ class RecordingPipeline:
         add_all(self.pipeline, record_elements)
         self._link([tee, queue, convert, encoder, parser])
 
-        video_pad = mux.request_pad_simple("video_%u")
-        if video_pad is None or parser.get_static_pad("src").link(video_pad) != Gst.PadLinkReturn.OK:
-            raise RecordingPipelineError("не удалось подключить видео к mp4mux")
+        video_pad = None
+        try:
+            video_pad = mux.request_pad_simple("video_%u")
+        except Exception:  # noqa: BLE001
+            video_pad = None
+        if video_pad is not None:
+            if parser.get_static_pad("src").link(video_pad) != Gst.PadLinkReturn.OK:
+                raise RecordingPipelineError(f"не удалось подключить видео к {self.mux_name}")
+        elif not parser.link(mux):
+            raise RecordingPipelineError(f"не удалось подключить видео к {self.mux_name}")
         if not mux.link(filesink):
             raise RecordingPipelineError("не удалось подключить файл записи")
         self.mux = mux
@@ -244,6 +272,8 @@ class RecordingPipeline:
                     self.options.audio_device,
                     self.options.audio_gain,
                     mux,
+                    codec=self.options.audio_codec,
+                    bitrate_kbps=self.options.audio_bitrate_kbps,
                 )
                 self.audio_active = True
             except Exception as error:  # noqa: BLE001 - видео важнее
@@ -349,6 +379,27 @@ class RecordingPipeline:
         if error_message:
             self.abort()
             raise RecordingPipelineError(error_message)
+        if not self.test_pattern and self.capture_caps is not None:
+            deadline = time.monotonic() + 1.0
+            while time.monotonic() < deadline and self.actual_mode is None:
+                pad = self.capture_caps.get_static_pad("src")
+                current_caps = pad.get_current_caps() if pad else None
+                self.actual_mode = parse_negotiated_caps(current_caps)
+                if current_caps is not None and self.actual_mode is not None:
+                    self.negotiated_caps_text = current_caps.to_string()
+                if self.actual_mode is None:
+                    time.sleep(0.02)
+            if not actual_matches_plan(self.actual_mode, self.mode):
+                self.abort()
+                actual = self.actual_mode
+                raise RecordingPipelineError(
+                    "камера не применила выбранный режим "
+                    f"{self.mode.label}; фактически "
+                    + (
+                        f"{actual.width}×{actual.height}@{actual.fps:g} {actual.format}"
+                        if actual else "не подтверждён"
+                    )
+                )
         self._started = time.monotonic()
         log.info(
             "запись: %s, %s, %s, %d Кбит/с, звук=%s%s",

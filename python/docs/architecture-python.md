@@ -1,4 +1,4 @@
-# Архитектура Camera Recorder (Python, 0.2.5)
+# Архитектура Camera Recorder (Python, 0.3.0)
 
 Документ описывает архитектуру приложения. Исходники приложения — в `python/`. Журналы и
 архивы локальных проверок (`build-logs/`) в публичный репозиторий не входят.
@@ -247,7 +247,7 @@ appsrc(BGR, PTS/DTS исходного буфера) → videoconvert → tee �
   состояний и предикатов перемещения;
 - версия 0.2.4; отчёт — `report-0.2.4.md`.
 
-## 14. Особенности версии 0.2.5
+## 14. Особенности версий 0.2.5–0.3.0
 
 - `compat.py` — проверка PyGObject, GI typelib `Gtk-4.0`/`Gdk-4.0`, `Gst-1.0`/`GstApp-1.0`
   с подсказками пакетов для ALT Linux и Debian/Ubuntu; определение фактического GDK
@@ -267,5 +267,4 @@ appsrc(BGR, PTS/DTS исходного буфера) → videoconvert → tee �
   `gst-plugins-ugly1.0`/`gstreamer1.0-plugins-ugly`, `LICENSES/Apache-2.0.txt` внутри
   RPM/DEB/AppImage/Flatpak; AppImage использует системный GTK/GStreamer и сообщает
   об отсутствующих зависимостях;
-- версия 0.2.5; подробный отчёт — `build-logs/xfce-kde-gnome-compatibility-report.md`
-  (локальный артефакт проверки, не входит в Git).
+- версия 0.3.0; отчёты о проверках в публичный репозиторий не входят.

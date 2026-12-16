@@ -6,11 +6,18 @@ from __future__ import annotations
 import ast
 import hashlib
 import re
+import shutil
+import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION_RE = re.compile(r'__version__\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"')
+APP_ID_RE = re.compile(r'APP_ID\s*=\s*"([^"]+)"')
+EXPECTED_APP_ID = "io.github.otetswoo.camerarecorder"
+LEGACY_APP_ID = "org.camera_recorder." + "CameraRecorder"
+PROJECT_URL = "https://github.com/otetswoo/camera_recorder"
 
 REQUIRED_FILES = (
     "README.md",
@@ -28,6 +35,12 @@ REQUIRED_FILES = (
     ".github/ISSUE_TEMPLATE/feature_request.yml",
     "python/camera_recorder/__init__.py",
     "python/models/mediapipe-selfie-segmentation.onnx",
+    "python/data/io.github.otetswoo.camerarecorder.desktop",
+    "python/data/io.github.otetswoo.camerarecorder.metainfo.xml",
+    "python/data/icons/hicolor/scalable/apps/io.github.otetswoo.camerarecorder.svg",
+    "python/data/icons/hicolor/256x256/apps/io.github.otetswoo.camerarecorder.png",
+    "python/data/icons/hicolor/symbolic/apps/io.github.otetswoo.camerarecorder-symbolic.svg",
+    "python/packaging/flatpak/io.github.otetswoo.camerarecorder.yaml",
 )
 
 GITIGNORE_PATTERNS = (
@@ -146,6 +159,105 @@ def check_private_paths(errors: list[str]) -> None:
                 errors.append(f"локальный абсолютный путь в {path.relative_to(ROOT)}")
 
 
+def check_app_integration(errors: list[str]) -> None:
+    init_text = (ROOT / "python/camera_recorder/__init__.py").read_text(encoding="utf-8")
+    match = APP_ID_RE.search(init_text)
+    app_id = match.group(1) if match else ""
+    if app_id != EXPECTED_APP_ID:
+        errors.append(f"APP_ID должен быть {EXPECTED_APP_ID}, найден {app_id!r}")
+    if app_id != app_id.lower():
+        errors.append("APP_ID должен быть в нижнем регистре")
+    desktop = ROOT / f"python/data/{EXPECTED_APP_ID}.desktop"
+    if desktop.is_file():
+        fields = dict(
+            line.split("=", 1)
+            for line in desktop.read_text(encoding="utf-8").splitlines()
+            if line and not line.startswith("[") and "=" in line
+        )
+        if fields.get("Icon") != EXPECTED_APP_ID:
+            errors.append("desktop: Icon не совпадает с Application ID")
+        if fields.get("Type") != "Application" or fields.get("Terminal") != "false":
+            errors.append("desktop: неверные Type/Terminal")
+        if fields.get("DBusActivatable") == "true":
+            errors.append("desktop: DBusActivatable=true без реализации D-Bus activation")
+        if fields.get("StartupWMClass") != EXPECTED_APP_ID:
+            errors.append("desktop: StartupWMClass не совпадает с измеренным WM_CLASS")
+        if not fields.get("Exec") or not fields.get("Categories"):
+            errors.append("desktop: отсутствует Exec или Categories")
+        if shutil.which("desktop-file-validate"):
+            result = subprocess.run(
+                ["desktop-file-validate", str(desktop)],
+                capture_output=True, text=True, check=False,
+            )
+            if result.returncode != 0:
+                errors.append("desktop-file-validate: " + (result.stdout + result.stderr).strip())
+    metainfo = ROOT / f"python/data/{EXPECTED_APP_ID}.metainfo.xml"
+    if metainfo.is_file():
+        try:
+            root = ET.parse(metainfo).getroot()
+            if root.findtext("id") != EXPECTED_APP_ID:
+                errors.append("metainfo: id не совпадает с Application ID")
+            launchable = root.find("launchable")
+            if launchable is None or launchable.text != f"{EXPECTED_APP_ID}.desktop":
+                errors.append("metainfo: launchable не указывает на desktop-файл")
+            if root.findtext("project_license") is None:
+                errors.append("metainfo: отсутствует project_license")
+            homepage = root.find("url[@type='homepage']")
+            if homepage is None or homepage.text != PROJECT_URL:
+                errors.append("metainfo: homepage не совпадает с PROJECT_URL")
+        except ET.ParseError as exc:
+            errors.append(f"metainfo: ошибка XML: {exc}")
+        if shutil.which("appstreamcli"):
+            result = subprocess.run(
+                ["appstreamcli", "validate", "--explain", "--no-net", str(metainfo)],
+                capture_output=True, text=True, check=False,
+            )
+            if result.returncode != 0:
+                errors.append("appstreamcli: " + (result.stdout + result.stderr).strip())
+    spec_path = ROOT / "python/packaging/rpm/camera-recorder.spec"
+    if spec_path.is_file():
+        spec_text = spec_path.read_text(encoding="utf-8")
+        if "gtk4-update-icon-cache" not in spec_text or "--include-image-data" not in spec_text:
+            errors.append("RPM spec: кэш иконок не обновляется штатной командой ALT")
+        if "Release:        alt5" not in spec_text:
+            errors.append("RPM spec: ожидается Release alt5")
+    icons = ROOT / "python/data/icons/hicolor"
+    for relative in (
+        f"scalable/apps/{EXPECTED_APP_ID}.svg",
+        f"256x256/apps/{EXPECTED_APP_ID}.png",
+        f"symbolic/apps/{EXPECTED_APP_ID}-symbolic.svg",
+    ):
+        path = icons / relative
+        if not path.is_file() or path.stat().st_size == 0:
+            errors.append(f"нет иконки: hicolor/{relative}")
+    if (ROOT / "python/camera_recorder/ui/stream_info.py").exists():
+        errors.append("осталось отдельное окно stream_info.py")
+    excluded = {".git", "build", "build-logs", "dist", ".venv", ".test-deps", "__pycache__", ".pytest_cache", ".blur-deps", ".gigatool"}
+    migration_files = {
+        ROOT / "python/scripts/build-all.sh",
+        ROOT / "python/packaging/rpm/camera-recorder.spec",
+    }
+    for entry in ("README.md", "README.ru.md", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md",
+                  "pyproject.toml", ".github", "python"):
+        base = ROOT / entry
+        files = [base] if base.is_file() else sorted(base.rglob("*"))
+        for path in files:
+            if not path.is_file() or path in migration_files:
+                continue
+            if any(part in excluded for part in path.parts):
+                continue
+            if path.suffix in {".png", ".jpg", ".onnx", ".pyc"}:
+                continue
+            if path == Path(__file__).resolve():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            if LEGACY_APP_ID in text:
+                errors.append(f"старый Application ID в активном файле: {path.relative_to(ROOT)}")
+
+
 def main() -> int:
     errors: list[str] = []
     for relative in REQUIRED_FILES:
@@ -161,6 +273,7 @@ def main() -> int:
     check_model(errors)
     check_python_syntax(errors)
     check_private_paths(errors)
+    check_app_integration(errors)
     if errors:
         print("Проверка репозитория не пройдена:", file=sys.stderr)
         for error in errors:

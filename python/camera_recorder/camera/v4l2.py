@@ -164,6 +164,20 @@ class VideoMode:
     height: int
     fps: int
     mjpeg: bool = False
+    format: str = ""
+
+    def __post_init__(self) -> None:
+        code = self.format.strip().upper() or ("MJPG" if self.mjpeg else "YUYV")
+        if code in ("JPEG", "MJPG"):
+            code = "MJPG"
+        if code == "YUY2":
+            code = "YUYV"
+        is_mjpeg = code == "MJPG"
+        if self.mjpeg and not is_mjpeg:
+            code = "MJPG"
+            is_mjpeg = True
+        object.__setattr__(self, "format", code)
+        object.__setattr__(self, "mjpeg", is_mjpeg)
 
     @property
     def pixels(self) -> int:
@@ -171,7 +185,11 @@ class VideoMode:
 
     @property
     def label(self) -> str:
-        return f"{self.width}×{self.height}@{self.fps}" + (" MJPEG" if self.mjpeg else "")
+        return f"{self.width}×{self.height}@{self.fps} {self.format}"
+
+    @property
+    def resolution_label(self) -> str:
+        return f"{self.width}×{self.height}"
 
 
 @dataclass
@@ -318,9 +336,9 @@ def _enum_formats(fd: int, capture_type: int) -> list[tuple[int, str, bool]]:
             desc = _call(fd, VIDIOC_ENUM_FMT, desc)
         except OSError:
             break
-        code = _fourcc(int(desc.pixelformat))
+        code = _fourcc(int(desc.pixelformat)).strip().upper()
         if code in ("MJPG", "JPEG"):
-            formats.append((int(desc.pixelformat), code, True))
+            formats.append((int(desc.pixelformat), "MJPG", True))
         elif code in _RAW_FORMATS:
             formats.append((int(desc.pixelformat), code, False))
     return formats
@@ -420,6 +438,43 @@ def _caps_fps(text: str) -> list[int]:
     return values
 
 
+def _caps_pixel_format(structure, text: str) -> str:
+    raw = ""
+    try:
+        value = structure.get_value("format")
+        if isinstance(value, str):
+            raw = value
+    except Exception:  # noqa: BLE001 - старые версии GStreamer
+        raw = ""
+    if not raw:
+        match = re.search(r"format=\(string\)([A-Za-z0-9_]+)", text)
+        if match:
+            raw = match.group(1)
+    if raw.upper() == "DMA_DRM":
+        try:
+            drm = structure.get_value("drm-format")
+            if isinstance(drm, str):
+                raw = drm
+        except Exception:  # noqa: BLE001
+            raw = ""
+        if not raw or raw.upper() == "DMA_DRM":
+            match = re.search(r"drm-format=\(string\)([A-Za-z0-9_]+)", text)
+            if match:
+                raw = match.group(1)
+    mapped = {
+        "YUY2": "YUYV",
+        "I420": "YU12",
+        "YV12": "YV12",
+        "NV12": "NV12",
+        "NV21": "NV21",
+        "UYVY": "UYVY",
+        "RGB": "RGB3",
+        "BGR": "BGR3",
+        "GRAY8": "GREY",
+    }
+    return mapped.get(raw.upper(), raw.upper() or "YUYV")
+
+
 def _modes_from_caps(path: str) -> list[VideoMode]:
     """Режимы из caps v4l2src — они совпадают с реальной переговоркой pipeline."""
     try:
@@ -452,6 +507,7 @@ def _modes_from_caps(path: str) -> list[VideoMode]:
                 if name not in ("video/x-raw", "image/jpeg"):
                     continue
                 mjpeg = name == "image/jpeg"
+                pixel_format = "MJPG" if mjpeg else _caps_pixel_format(structure, text)
                 widths = _caps_numbers(text, "width")
                 heights = _caps_numbers(text, "height")
                 rates = _caps_fps(text) or [30]
@@ -459,40 +515,52 @@ def _modes_from_caps(path: str) -> list[VideoMode]:
                     for height in heights:
                         for fps in rates:
                             if width > 0 and height > 0:
-                                modes.append(VideoMode(width, height, fps, mjpeg))
+                                modes.append(VideoMode(width, height, fps, mjpeg, pixel_format))
         pipeline.set_state(Gst.State.NULL)
-        unique = {(mode.width, mode.height, mode.fps, mode.mjpeg): mode for mode in modes}
-        return sorted(unique.values(), key=lambda mode: (mode.width, mode.height, mode.fps, mode.mjpeg))
+        unique = {
+            (mode.width, mode.height, mode.fps, mode.mjpeg, mode.format): mode for mode in modes
+        }
+        return sorted(
+            unique.values(),
+            key=lambda mode: (mode.width, mode.height, mode.fps, mode.format),
+        )
     except Exception as error:  # noqa: BLE001 - discovery не должен падать
         log.debug("%s: caps probe не удался: %s", path, error)
         return []
 
 
 def enumerate_modes(path: str) -> list[VideoMode]:
-    """Перечисляет режимы через caps GStreamer, при ошибке — через ioctl."""
+    """Перечисляет режимы, которые реально согласует v4l2src; ioctl — резерв."""
     from_caps = _modes_from_caps(path)
     if from_caps:
         return from_caps
+    modes: list[VideoMode] = []
     try:
         capability = query_capability(path)
         capture_type = 9 if capability.device_caps & V4L2_CAP_VIDEO_CAPTURE_MPLANE else 1
         fd = _open(path)
     except OSError as error:
         log.debug("не удалось открыть %s для перечисления режимов: %s", path, error)
-        return []
-    modes: list[VideoMode] = []
+        return _modes_from_caps(path)
     try:
-        for pixelformat, _code, mjpeg in _enum_formats(fd, capture_type):
+        for pixelformat, code, mjpeg in _enum_formats(fd, capture_type):
             for width, height in _frame_sizes(fd, pixelformat, capture_type):
                 rates = _fps_values(fd, pixelformat, width, height, capture_type)
                 if not rates:
                     rates = [30]
                 for fps in rates:
-                    modes.append(VideoMode(width, height, fps, mjpeg))
+                    modes.append(VideoMode(width, height, fps, mjpeg, code))
+    except OSError as error:
+        log.debug("%s: перечисление V4L2 не удалось: %s", path, error)
     finally:
         os.close(fd)
-    unique = {(mode.width, mode.height, mode.fps, mode.mjpeg): mode for mode in modes}
-    return sorted(unique.values(), key=lambda mode: (mode.width, mode.height, mode.fps, mode.mjpeg))
+    unique = {mode: mode for mode in modes}
+    if unique:
+        return sorted(
+            unique.values(),
+            key=lambda mode: (mode.width, mode.height, mode.fps, mode.format),
+        )
+    return _modes_from_caps(path)
 
 
 def _query_control(fd: int, control_id: int) -> FocusControl | None:

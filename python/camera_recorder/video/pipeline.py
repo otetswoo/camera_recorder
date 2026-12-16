@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import re
+from dataclasses import dataclass
 
 import gi
 
@@ -61,3 +63,100 @@ def add_all(pipeline: Gst.Pipeline, elements: list[Gst.Element]) -> None:
     for element in elements:
         if not pipeline.add(element):
             raise PipelineError(f"Не удалось добавить {element.get_name()} в pipeline")
+
+
+GST_FORMATS = {
+    "YUYV": "YUY2",
+    "YUY2": "YUY2",
+    "UYVY": "UYVY",
+    "NV12": "NV12",
+    "NV21": "NV21",
+    "YU12": "I420",
+    "I420": "I420",
+    "YV12": "YV12",
+    "RGB3": "RGB",
+    "BGR3": "BGR",
+    "GREY": "GRAY8",
+    "Y8": "GRAY8",
+}
+
+V4L2_FORMATS = {
+    "YUY2": "YUYV",
+    "UYVY": "UYVY",
+    "NV12": "NV12",
+    "NV21": "NV21",
+    "I420": "YU12",
+    "YV12": "YV12",
+    "RGB": "RGB3",
+    "BGR": "BGR3",
+    "GRAY8": "GREY",
+}
+
+
+@dataclass(frozen=True)
+class ActualMode:
+    width: int
+    height: int
+    fps: float
+    format: str
+
+
+def capture_caps_string(
+    width: int,
+    height: int,
+    fps: int,
+    format: str = "",
+    mjpeg: bool = False,
+) -> str:
+    code = (format or "").strip().upper() or ("MJPG" if mjpeg else "YUYV")
+    if code in ("JPEG", "MJPG"):
+        base = "image/jpeg"
+    else:
+        gst_format = GST_FORMATS.get(code)
+        base = "video/x-raw" + (f",format={gst_format}" if gst_format else "")
+    return f"{base},width={width},height={height},framerate={max(1, fps)}/1"
+
+
+def parse_negotiated_caps(caps: Gst.Caps | None) -> ActualMode | None:
+    if caps is None or caps.get_size() == 0:
+        return None
+    structure = caps.get_structure(0)
+    name = structure.get_name()
+    if name not in ("video/x-raw", "image/jpeg"):
+        return None
+    text = structure.to_string()
+    width_match = re.search(r"width=\(int\)(\d+)", text)
+    height_match = re.search(r"height=\(int\)(\d+)", text)
+    if not width_match or not height_match:
+        return None
+    width, height = int(width_match.group(1)), int(height_match.group(1))
+    fps = 0.0
+    rate_match = re.search(r"framerate=\(fraction\)(\d+)/(\d+)", text)
+    if rate_match and int(rate_match.group(2)):
+        fps = float(rate_match.group(1)) / float(rate_match.group(2))
+    if name == "image/jpeg":
+        code = "MJPG"
+    else:
+        fmt_match = re.search(r"format=\(string\)([A-Za-z0-9_]+)", text)
+        raw = fmt_match.group(1) if fmt_match else ""
+        if raw.upper() == "DMA_DRM":
+            drm_match = re.search(r"drm-format=\(string\)([A-Za-z0-9_]+)", text)
+            raw = drm_match.group(1) if drm_match else ""
+        code = V4L2_FORMATS.get(raw.upper(), raw.upper() or "YUYV")
+    return ActualMode(width, height, fps, code)
+
+def actual_matches_plan(actual: ActualMode | None, plan) -> bool:
+    if actual is None:
+        return False
+    if actual.width != plan.width or actual.height != plan.height:
+        return False
+    if actual.fps and abs(actual.fps - float(plan.capture_fps)) > 0.6:
+        return False
+    requested = (plan.format or ("MJPG" if plan.mjpeg else "YUYV")).upper()
+    if requested in ("JPEG", "MJPEG"):
+        requested = "MJPG"
+    if actual.format.upper() != requested:
+        # Камера могла вернуть эквивалентный несжатый fourcc.
+        if not (actual.format.upper() == "YUYV" and requested in ("YUY2", "YUYV")):
+            return False
+    return True

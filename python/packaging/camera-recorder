@@ -6,6 +6,8 @@ BASE=$(dirname "$SELF")
 
 if [ -n "${APPDIR:-}" ] && [ -d "$APPDIR/usr/share/camera-recorder/camera_recorder" ]; then
     APP="$APPDIR/usr/share/camera-recorder"
+elif [ -d "$BASE/usr/share/camera-recorder/camera_recorder" ]; then
+    APP=$(readlink -f "$BASE/usr/share/camera-recorder")
 elif [ -d "$BASE/../share/camera-recorder/camera_recorder" ]; then
     APP=$(readlink -f "$BASE/../share/camera-recorder")
 else
@@ -19,4 +21,17 @@ fi
 
 export PYTHONPATH="$APP${PYTHONPATH:+:$PYTHONPATH}"
 export CAMERA_RECORDER_MODELS="$APP/models"
+VENDOR_PATHS=""
+for VENDOR_DIR in "$APP/vendor" "$BASE/../lib/camera-recorder/vendor" "$BASE/../lib64/camera-recorder/vendor"; do
+    if [ -d "$VENDOR_DIR" ]; then
+        RESOLVED=$(readlink -f "$VENDOR_DIR")
+        case ":$VENDOR_PATHS:" in
+            *":$RESOLVED:"*) ;;
+            *) VENDOR_PATHS="${VENDOR_PATHS:+$VENDOR_PATHS:}$RESOLVED" ;;
+        esac
+    fi
+done
+if [ -n "$VENDOR_PATHS" ]; then
+    export CAMERA_RECORDER_VENDOR="$VENDOR_PATHS${CAMERA_RECORDER_VENDOR:+:$CAMERA_RECORDER_VENDOR}"
+fi
 exec python3 -m camera_recorder "$@"

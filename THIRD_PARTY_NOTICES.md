@@ -15,7 +15,7 @@ review of every upstream license text.
 | Component | Version | License | Source | Distribution |
 |---|---|---|---|---|
 | MediaPipe Selfie Segmentation ONNX model (`python/models/mediapipe-selfie-segmentation.onnx`) | fp32, 462,352 bytes; SHA-256 `3241ac4ad8aa35bdaf33946776db29f7c283a413aa0b0dacb9483594b4531aad` | Apache-2.0 | Model converted by `onnx-community`: <https://huggingface.co/onnx-community/mediapipe_selfie_segmentation> (`onnx/model.onnx`); upstream Google MediaPipe: <https://github.com/google-ai-edge/mediapipe> | Included in the source repository and in RPM, DEB, AppImage and Flatpak builds |
-| Camera Recorder icon and CSS | 0.2.5 | GPL-3.0-only | Project asset `python/data/camera-recorder.svg`; widget CSS is source code in `python/camera_recorder/ui/widgets.py` | Included; no third-party fonts or icon fonts are used |
+| Camera Recorder icon and CSS | 0.3.0 | GPL-3.0-only | Project asset `python/data/icons/hicolor/scalable/apps/io.github.otetswoo.camerarecorder.svg`; widget CSS is source code in `python/camera_recorder/ui/widgets.py` | Included; no third-party fonts or icon fonts are used |
 
 The model license was checked against the Hugging Face model metadata (`license: apache-2.0`)
 and the upstream MediaPipe repository license (Apache License 2.0). The full Apache-2.0 text

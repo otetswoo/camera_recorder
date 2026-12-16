@@ -1,14 +1,20 @@
+%global appid io.github.otetswoo.camerarecorder
+
 Name:           camera-recorder
-Version:        0.2.5
-Release:        alt1
+Version:        0.3.0
+Release:        alt5
 Summary:        Запись видео с веб-камеры
 License:        GPL-3.0-only
 Group:          Video
 Packager:       Vladimir Kalyuzhin
 Source0:        camera-recorder-%{version}.tar.gz
 BuildArch:      x86_64
+Requires(post): /usr/bin/gtk4-update-icon-cache
+Requires(post): /usr/bin/update-desktop-database
 Requires:       python3
 Requires:       python3-module-pygobject3
+Requires:       python3-module-numpy
+Requires:       python3-module-opencv
 Requires:       libgtk4
 Requires:       libgtk4-gir
 Requires:       gstreamer1.0
@@ -20,12 +26,10 @@ Requires:       gst-plugins-bad1.0
 Requires:       gst-plugins-ugly1.0
 Requires:       gst-libav
 Requires:       gst-plugin-gtk4
-Requires:       python3-module-numpy
-Requires:       python3-module-opencv
 
 %description
-Camera Recorder показывает изображение с веб-камеры и записывает MP4
-(H.264/HEVC) со звуком. Интерфейс GTK4, обработка GStreamer, управление
+Camera Recorder показывает изображение с веб-камеры и записывает MP4/MKV/WebM
+(H.264/HEVC/VP9) со звуком, поддерживает три профиля и ручной выбор режима камеры. Интерфейс GTK4, обработка GStreamer, управление
 фокусом через V4L2. Размытие фона включается при наличии OpenCV и модели.
 
 %prep
@@ -38,21 +42,70 @@ rm -rf %{buildroot}
 install -d %{buildroot}%{_datadir}/camera-recorder
 cp -a camera_recorder models data %{buildroot}%{_datadir}/camera-recorder/
 cp -a docs README.md LICENSE THIRD_PARTY_NOTICES.md LICENSES %{buildroot}%{_datadir}/camera-recorder/ 2>/dev/null || true
-if [ -d vendor ]; then
-    cp -a vendor %{buildroot}%{_datadir}/camera-recorder/vendor
-fi
 install -d %{buildroot}%{_bindir}
 install -m 755 packaging/camera-recorder %{buildroot}%{_bindir}/camera-recorder
-install -Dm644 data/camera-recorder.desktop %{buildroot}%{_datadir}/applications/camera-recorder.desktop
-install -Dm644 data/camera-recorder.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/camera-recorder.svg
+install -Dm644 data/%{appid}.desktop %{buildroot}%{_datadir}/applications/%{appid}.desktop
+install -Dm644 data/%{appid}.metainfo.xml %{buildroot}%{_datadir}/metainfo/%{appid}.metainfo.xml
+install -d %{buildroot}%{_datadir}/icons/hicolor
+cp -a data/icons/hicolor/. %{buildroot}%{_datadir}/icons/hicolor/
 
 %files
 %{_bindir}/camera-recorder
 %{_datadir}/camera-recorder
-%{_datadir}/applications/camera-recorder.desktop
-%{_datadir}/icons/hicolor/scalable/apps/camera-recorder.svg
+%{_datadir}/applications/%{appid}.desktop
+%{_datadir}/metainfo/%{appid}.metainfo.xml
+%{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
+%{_datadir}/icons/hicolor/symbolic/apps/%{appid}-symbolic.svg
+%{_datadir}/icons/hicolor/*/apps/%{appid}.png
+
+%post
+# Однократная миграция ресурсов прежнего Application ID.
+rm -f %{_datadir}/applications/org.camera_recorder.CameraRecorder.desktop
+rm -f %{_datadir}/icons/hicolor/scalable/apps/org.camera_recorder.CameraRecorder.svg
+rm -f %{_datadir}/icons/hicolor/*/apps/org.camera_recorder.CameraRecorder.png
+rm -f %{_datadir}/icons/hicolor/symbolic/apps/org.camera_recorder.CameraRecorder-symbolic.svg
+if [ -x %{_bindir}/gtk4-update-icon-cache ]; then
+    %{_bindir}/gtk4-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+elif [ -x %{_bindir}/gtk-update-icon-cache ]; then
+    %{_bindir}/gtk-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+fi
+if [ -x %{_bindir}/update-desktop-database ]; then
+    %{_bindir}/update-desktop-database -q %{_datadir}/applications >/dev/null 2>&1 || :
+fi
+
+%postun
+if [ -x %{_bindir}/gtk4-update-icon-cache ]; then
+    %{_bindir}/gtk4-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+elif [ -x %{_bindir}/gtk-update-icon-cache ]; then
+    %{_bindir}/gtk-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+fi
+if [ -x %{_bindir}/update-desktop-database ]; then
+    %{_bindir}/update-desktop-database -q %{_datadir}/applications >/dev/null 2>&1 || :
+fi
 
 %changelog
+* Wed Dec 16 2026 Vladimir Kalyuzhin 0.3.0-alt5
+- Кэш иконок hicolor обновляется штатной для ALT командой gtk4-update-icon-cache --include-image-data
+- Добавлен homepage в AppStream metainfo
+* Wed Dec 16 2026 Vladimir Kalyuzhin 0.3.0-alt4
+- Единый Application ID io.github.otetswoo.camerarecorder, AppStream metainfo и symbolic-иконка
+- Информационный блок потока в правом верхнем углу главного окна, без отдельного окна
+- Свободное изменение размеров и адаптивная компоновка по ширине и высоте
+- Миграция и удаление устаревших desktop-файлов и иконок
+* Wed Dec 16 2026 Vladimir Kalyuzhin 0.3.0-alt3
+- Окно диагностики потока, компактный индикатор микрофона, зависимости размытия OpenCV/NumPy для RPM
+* Wed Dec 16 2026 Vladimir Kalyuzhin 0.3.0-alt2
+- Информационный блок записи перенесён в верхний левый угол главного окна
+- Блок управления записью сокращён до кнопки, индикатора записи и индикатора звука
+- Устранена фиксация минимального размера минималистичного окна
+- Пакет обновляет кэш иконок hicolor и базу desktop-файлов при установке/удалении
+* Wed Dec 16 2026 Vladimir Kalyuzhin 0.3.0-alt1
+- Три профиля записи: Минимальный, Стандарт, Высокое качество
+- Исправлено фактическое переключение режимов камеры с проверкой negotiated caps
+- Ручной выбор разрешения и FPS, формата входного потока, кодека, битрейта и контейнера
+- Контейнеры MP4, MKV, WebM; H.264, H.265, VP9, Opus
+- Схема настроек v2 с миграцией и отдельными настройками камер
+- Расширенная диагностика и обновлённый интерфейс
 * Wed Dec 16 2026 Vladimir Kalyuzhin 0.2.5-alt1
 - Универсальная работа в GNOME, KDE Plasma и XFCE4 (X11 и Wayland)
 - Дружелюбная диагностика зависимостей PyGObject/GTK4/GStreamer/GstApp

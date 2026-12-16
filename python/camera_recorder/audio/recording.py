@@ -30,20 +30,23 @@ class AudioBranch:
     parser: Gst.Element
 
 
-def _make_aac_encoder() -> Gst.Element:
-    for factory, prop, value in (
-        ("avenc_aac", "bitrate", 128_000),
-        ("voaacenc", "bitrate", 128_000),
-        ("faac", "bitrate", 128_000),
-    ):
+def _make_audio_encoder(codec: str = "aac", bitrate_kbps: int = 128) -> tuple[Gst.Element, Gst.Element]:
+    from ..video.encoders import AUDIO_ENCODERS
+
+    codec = (codec or "aac").lower()
+    bitrate = max(32, int(bitrate_kbps)) * 1000
+    for factory, _title, parser_name, _scale in AUDIO_ENCODERS.get(codec, ()):
         element = Gst.ElementFactory.make(factory, "audio-encoder")
-        if element is not None:
+        parser = Gst.ElementFactory.make(parser_name, "audio-parser")
+        if element is None or parser is None:
+            continue
+        if element.find_property("bitrate") is not None:
             try:
-                element.set_property(prop, value)
+                element.set_property("bitrate", bitrate)
             except (TypeError, ValueError):
                 pass
-            return element
-    raise RuntimeError("Не найден AAC-кодировщик (avenc_aac/voaacenc/faac)")
+        return element, parser
+    raise RuntimeError(f"Не найден {codec.upper()}-кодировщик или парсер GStreamer")
 
 
 def build_audio_branch(
@@ -51,6 +54,9 @@ def build_audio_branch(
     device: AudioDevice,
     gain_percent: int,
     mux: Gst.Element,
+    *,
+    codec: str = "aac",
+    bitrate_kbps: int = 128,
 ) -> AudioBranch:
     try:
         factory = device.source_factory
@@ -73,8 +79,7 @@ def build_audio_branch(
     filter_ = Gst.ElementFactory.make("capsfilter", "audio-caps")
     volume = Gst.ElementFactory.make("volume", "audio-volume")
     level = Gst.ElementFactory.make("level", "audio-level")
-    encoder = _make_aac_encoder()
-    parser = Gst.ElementFactory.make("aacparse", "audio-parser")
+    encoder, parser = _make_audio_encoder(codec, bitrate_kbps)
     queue = Gst.ElementFactory.make("queue", "audio-queue")
     named_elements = (
         ("audioconvert", convert),
@@ -82,7 +87,7 @@ def build_audio_branch(
         ("capsfilter", filter_),
         ("volume", volume),
         ("level", level),
-        ("aacparse", parser),
+        ("audio-parser", parser),
         ("queue", queue),
     )
     missing = [name for name, element in named_elements if element is None]
@@ -114,9 +119,9 @@ def build_audio_branch(
         audio_pad = None
     if audio_pad is not None:
         if queue.get_static_pad("src").link(audio_pad) != Gst.PadLinkReturn.OK:
-            raise RuntimeError("не удалось подключить звук к mp4mux")
+            raise RuntimeError(f"не удалось подключить звук {codec} к {mux.get_factory().get_name()}")
     elif not queue.link(mux):
-        raise RuntimeError("не удалось подключить звук к mp4mux")
+        raise RuntimeError(f"не удалось подключить звук {codec} к {mux.get_factory().get_name()}")
 
     for element in elements:
         element.sync_state_with_parent()

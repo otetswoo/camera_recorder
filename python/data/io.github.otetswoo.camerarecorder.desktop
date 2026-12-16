@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Camera Recorder
+Comment=Webcam preview and recording
+Comment[ru]=Запись и предпросмотр видео с веб-камеры
+Exec=camera-recorder
+Icon=io.github.otetswoo.camerarecorder
+Terminal=false
+Categories=AudioVideo;Recorder;
+Keywords=camera;video;webcam;recording;запись;
+StartupNotify=true
+StartupWMClass=io.github.otetswoo.camerarecorder

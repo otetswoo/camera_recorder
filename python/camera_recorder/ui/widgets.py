@@ -17,8 +17,32 @@ CSS = """
     border-radius: 10px;
     font-size: 13px;
 }
+.info-panel {
+    background-color: alpha(#000000, 0.62);
+    color: #ffffff;
+    padding: 8px 12px;
+    border-radius: 10px;
+}
+.recording-info {
+    color: #ffffff;
+    font-size: 12px;
+}
+.info-panel .status-label {
+    background-color: transparent;
+    padding: 0;
+    border-radius: 0;
+    font-size: 12px;
+    color: #ffd6d6;
+}
+.info-panel .status-label.error { color: #ff8a8a; }
+.size-compact .info-panel { padding: 5px 8px; }
+.size-compact .recording-info, .size-compact .info-panel .status-label,
+.size-compact .status-label { font-size: 11px; }
+.size-tiny .info-panel { padding: 4px 6px; }
+.size-tiny .recording-info, .size-tiny .info-panel .status-label,
+.size-tiny .status-label { font-size: 10px; }
 .status-label.error { color: #ff8a8a; }
-.bottom-bar, .floating-panel {
+.bottom-bar, .floating-panel, .mode-bar {
     background-color: alpha(#2b2b2b, 0.88);
     border: 1px solid alpha(#ffffff, 0.16);
     border-radius: 18px;
@@ -123,6 +147,21 @@ CSS = """
 .mic-label { font-size: 12px; }
 .section-title { font-weight: bold; margin-top: 8px; }
 .hint { font-size: 12px; opacity: 0.7; }
+.mic-icon { color: alpha(#ffffff, 0.45); }
+.mic-icon.mic-off { color: alpha(#ffffff, 0.45); }
+.mic-icon.mic-idle { color: #8ab4f8; }
+.mic-icon.mic-active { color: #ffb86b; }
+.mic-icon.mic-error { color: #ff6b6b; }
+.overlay-status { margin: 12px; }
+.mode-bar { padding: 8px 12px; }
+.mode-bar label { color: #f2f2f2; font-size: 12px; }
+.mode-bar .mode-caption { opacity: 0.8; }
+.about-block {
+    border: 1px solid alpha(#000000, 0.16);
+    border-radius: 12px;
+    padding: 12px;
+}
+.about-title { font-weight: bold; font-size: 16px; }
 """
 
 
@@ -164,7 +203,6 @@ def level_bar() -> Gtk.LevelBar:
     bar.set_mode(Gtk.LevelBarMode.CONTINUOUS)
     bar.set_value(0)
     bar.add_css_class("level-bar")
-    bar.set_size_request(120, 10)
     bar.set_valign(Gtk.Align.CENTER)
     bar.set_vexpand(False)
     return bar

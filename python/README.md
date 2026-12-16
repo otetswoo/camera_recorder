@@ -1,4 +1,4 @@
-# Camera Recorder 0.2.5 (Python)
+# Camera Recorder 0.3.0 (Python)
 
 Реализация приложения на Python 3, GTK4/PyGObject, GStreamer, V4L2 и
 PulseAudio/PipeWire/ALSA. Проверенная среда — ALT Workstation 11.2, GNOME 48, Wayland,

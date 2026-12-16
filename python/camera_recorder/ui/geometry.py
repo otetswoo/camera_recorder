@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 ADAPTIVE_THRESHOLDS = (("large", 960), ("medium", 700), ("compact", 480))
+ADAPTIVE_HEIGHT_THRESHOLDS = (("large", 560), ("medium", 400), ("compact", 250))
 MIN_WINDOW_WIDTH = 320
 MIN_WINDOW_HEIGHT = 240
 EDGE_DRAG_MARGIN = 10
@@ -16,12 +17,21 @@ def aspect_ratio(width: int, height: int) -> float:
     return width / height
 
 
-def adaptive_state(width: int) -> str:
-    """Возвращает состояние интерфейса по фактической ширине окна."""
-    for name, threshold in ADAPTIVE_THRESHOLDS:
-        if width >= threshold:
+def _state_for(value: int, thresholds: tuple[tuple[str, int], ...]) -> str:
+    for name, threshold in thresholds:
+        if value >= threshold:
             return name
     return "tiny"
+
+
+def adaptive_state(width: int, height: int | None = None) -> str:
+    """Возвращает состояние интерфейса по фактическим размерам окна."""
+    state = _state_for(int(width), ADAPTIVE_THRESHOLDS)
+    if height is not None and height > 0:
+        height_state = _state_for(int(height), ADAPTIVE_HEIGHT_THRESHOLDS)
+        order = ("large", "medium", "compact", "tiny")
+        state = order[max(order.index(state), order.index(height_state))]
+    return state
 
 
 @dataclass(frozen=True)
@@ -82,7 +92,7 @@ def fit_window_size(
         width = max(1, int(width * scale))
         height = max(1, int(height * scale))
 
-    return WindowSize(width, height, aspect, adaptive_state(width))
+    return WindowSize(width, height, aspect, adaptive_state(width, height))
 
 
 def is_edge_position(x: float, y: float, width: int, height: int, margin: int = EDGE_DRAG_MARGIN) -> bool:

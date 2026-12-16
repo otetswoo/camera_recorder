@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import APP_NAME, __version__
+from . import APP_ID, APP_NAME, __version__
 from .compat import DependencyError, require_gui_dependencies
 from .logging_setup import setup_logging
 from .utils.paths import ensure_vendor_path
@@ -24,6 +24,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--test-source", action="store_true", help="использовать videotestsrc вместо камеры")
     parser.add_argument("--with-audio", action="store_true", help="записывать звук в self-test и GUI-проверке")
     parser.add_argument("--output-dir", type=Path, default=None, help="каталог для self-test")
+    parser.add_argument(
+        "--reset-config",
+        action="store_true",
+        help="сбросить пользовательские настройки к значениям по умолчанию (файл будет перезаписан)",
+    )
     parser.add_argument("--debug", action="store_true", help="подробный журнал")
     return parser
 
@@ -32,6 +37,15 @@ def main(argv: list[str] | None = None) -> int:
     ensure_vendor_path()
     arguments = build_parser().parse_args(argv)
     setup_logging(debug=arguments.debug, console=True)
+
+    if arguments.reset_config:
+        from .config import Config
+        from .utils.paths import config_path
+
+        target = config_path()
+        Config.reset(target)
+        print(f"Настройки сброшены: {target}")
+        return 0
 
     if arguments.diagnostics or arguments.list_devices or arguments.self_test:
         from . import diagnostics
@@ -66,9 +80,9 @@ def main(argv: list[str] | None = None) -> int:
 
     from .application import CameraRecorderApplication
 
-    GLib.set_prgname("camera-recorder")
+    GLib.set_prgname(APP_ID)
     GLib.set_application_name(APP_NAME)
-    Gtk.Window.set_default_icon_name("camera-recorder")
+    Gtk.Window.set_default_icon_name(APP_ID)
 
     if arguments.gui_selftest:
         from .ui.selftest import run_gui_selftest

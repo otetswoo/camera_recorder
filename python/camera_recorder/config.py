@@ -1,41 +1,69 @@
-"""Пользовательская конфигурация Camera Recorder."""
+"""Пользовательская конфигурация Camera Recorder (схема v2)."""
 
 from __future__ import annotations
 
 import json
 import logging
 import os
-from dataclasses import asdict, dataclass, field, fields
+import tempfile
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
 from .utils.paths import config_path, default_output_dir
+from .video.profiles import (
+    PROFILE_ORDER,
+    PROFILE_STANDARD,
+    normalize_profile,
+    profile_spec,
+)
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MIN_BITRATE_KBPS = 100
 MAX_BITRATE_KBPS = 20_000
+MIN_AUDIO_BITRATE_KBPS = 32
+MAX_AUDIO_BITRATE_KBPS = 512
+CONTAINERS = ("mp4", "mkv", "webm")
+VIDEO_CODECS = ("auto", "h264", "hevc", "vp9", "av1")
+AUDIO_CODECS = ("aac", "opus")
 
 
 @dataclass
 class StoredProfile:
-    kind: str = "balanced"
+    kind: str = PROFILE_STANDARD
     width: int = 1280
     height: int = 720
     fps: int = 25
     mjpeg: bool = False
-    bitrate_kbps: int = 1000
+    bitrate_kbps: int = 1200
+    format: str = ""
+    manual: bool = False
+
+    def __post_init__(self) -> None:
+        self.kind = normalize_profile(self.kind)
+        code = str(self.format or "").strip().upper() or ("MJPG" if self.mjpeg else "YUYV")
+        if code in ("JPEG", "MJPG"):
+            code = "MJPG"
+        if code == "YUY2":
+            code = "YUYV"
+        self.format = code
+        self.mjpeg = code == "MJPG"
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "StoredProfile":
+        mjpeg = bool(data.get("mjpeg", False))
+        code = str(data.get("format") or ("MJPG" if mjpeg else "YUYV"))
         return cls(
-            kind=str(data.get("kind", "balanced")),
+            kind=normalize_profile(data.get("kind")),
             width=_int(data.get("width"), 1280),
             height=_int(data.get("height"), 720),
             fps=_int(data.get("fps"), 25),
-            mjpeg=bool(data.get("mjpeg", False)),
-            bitrate_kbps=_int(data.get("bitrate-kbps", data.get("bitrate_kbps")), 1000),
+            mjpeg=mjpeg,
+            bitrate_kbps=_int(data.get("bitrate-kbps", data.get("bitrate_kbps")), 1200),
+            format=code,
+            manual=bool(data.get("manual", False)),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -44,8 +72,10 @@ class StoredProfile:
             "width": self.width,
             "height": self.height,
             "fps": self.fps,
+            "format": self.format,
             "mjpeg": self.mjpeg,
             "bitrate-kbps": self.bitrate_kbps,
+            "manual": self.manual,
         }
 
 
@@ -57,10 +87,11 @@ class StoredFocus:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "StoredFocus":
         absolute = data.get("absolute")
-        return cls(
-            auto=bool(data.get("auto", True)),
-            absolute=int(absolute) if absolute is not None else None,
-        )
+        try:
+            parsed = int(absolute) if absolute is not None else None
+        except (TypeError, ValueError):
+            parsed = None
+        return cls(auto=bool(data.get("auto", True)), absolute=parsed)
 
     def to_dict(self) -> dict[str, Any]:
         return {"auto": self.auto, "absolute": self.absolute}
@@ -70,20 +101,28 @@ class StoredFocus:
 class Config:
     schema_version: int = SCHEMA_VERSION
     camera: str | None = None
-    profile: str = "balanced"
+    profile: str = PROFILE_STANDARD
+    profile_modified: bool = False
     width: int = 1280
     height: int = 720
     fps: int = 25
-    mjpeg: bool = False
-    bitrate_kbps: int = 1000
+    format: str = "YUYV"
+    bitrate_kbps: int = 1200
     encoder: str = "auto"
+    video_codec: str = "auto"
+    container: str = "mp4"
     audio_enabled: bool = False
     audio_device: str | None = None
+    audio_codec: str = "aac"
+    audio_bitrate_kbps: int = 128
     mic_gain: int = 100
     blur_enabled: bool = False
     blur_strength: int = 50
     blur_quality: str = "balanced"
     blur_softness: int = 50
+    show_stream_info: bool = False
+    stream_info_width: int = 320
+    stream_info_height: int = 260
     minimal_mode: bool = False
     output_dir: str = field(default_factory=lambda: str(default_output_dir()))
     window_width: int = 1100
@@ -93,19 +132,37 @@ class Config:
     extra: dict[str, Any] = field(default_factory=dict, repr=False)
 
     def normalize(self) -> None:
-        self.width = _clamp(self.width, 160, 4096)
-        self.height = _clamp(self.height, 120, 2160)
+        self.profile = normalize_profile(self.profile)
+        self.width = _clamp(self.width, 160, 7680)
+        self.height = _clamp(self.height, 120, 4320)
         self.fps = _clamp(self.fps, 1, 120)
         self.bitrate_kbps = _clamp(self.bitrate_kbps, MIN_BITRATE_KBPS, MAX_BITRATE_KBPS)
+        self.audio_bitrate_kbps = _clamp(
+            self.audio_bitrate_kbps, MIN_AUDIO_BITRATE_KBPS, MAX_AUDIO_BITRATE_KBPS
+        )
         self.mic_gain = _clamp(self.mic_gain, 0, 200)
         self.blur_strength = _clamp(self.blur_strength, 0, 100)
         self.blur_softness = _clamp(self.blur_softness, 0, 100)
-        self.window_width = max(640, _int(self.window_width, 1100))
-        self.window_height = max(420, _int(self.window_height, 720))
+        self.stream_info_width = _clamp(self.stream_info_width, 240, 900)
+        self.stream_info_height = _clamp(self.stream_info_height, 180, 900)
+        self.window_width = max(200, _int(self.window_width, 1100))
+        self.window_height = max(150, _int(self.window_height, 720))
         if self.blur_quality not in ("high", "balanced", "performance"):
             self.blur_quality = "balanced"
-        if not self.profile:
-            self.profile = "balanced"
+        if self.container not in CONTAINERS:
+            self.container = "mp4"
+        if self.video_codec not in VIDEO_CODECS:
+            self.video_codec = "auto"
+        if self.audio_codec not in AUDIO_CODECS:
+            self.audio_codec = "aac"
+        code = str(self.format or "").strip().upper()
+        if code in ("JPEG", "MJPG"):
+            code = "MJPG"
+        elif code == "YUY2":
+            code = "YUYV"
+        self.format = code or "YUYV"
+        if self.profile not in PROFILE_ORDER:
+            self.profile = PROFILE_STANDARD
         if not self.encoder or not str(self.encoder).strip():
             self.encoder = "auto"
         if not self.audio_device:
@@ -114,6 +171,15 @@ class Config:
             Path(self.output_dir).expanduser()
         except TypeError:
             self.output_dir = str(default_output_dir())
+        for camera_id, stored in list(self.camera_profiles.items()):
+            if not isinstance(stored, StoredProfile):
+                self.camera_profiles.pop(camera_id, None)
+                continue
+            stored.kind = normalize_profile(stored.kind)
+            stored.width = _clamp(stored.width, 160, 7680)
+            stored.height = _clamp(stored.height, 120, 4320)
+            stored.fps = _clamp(stored.fps, 1, 120)
+            stored.bitrate_kbps = _clamp(stored.bitrate_kbps, MIN_BITRATE_KBPS, MAX_BITRATE_KBPS)
 
     def profile_for(self, camera_id: str) -> StoredProfile | None:
         return self.camera_profiles.get(camera_id)
@@ -121,24 +187,43 @@ class Config:
     def focus_for(self, camera_id: str) -> StoredFocus | None:
         return self.focus.get(camera_id)
 
+    def defaults_for_profile(self, kind: str) -> None:
+        """Сбрасывает ручные изменения встроенного профиля к его стандарту."""
+        self.profile = normalize_profile(kind)
+        spec = profile_spec(self.profile)
+        self.width = spec.target_width or 640
+        self.height = spec.target_height or 360
+        self.fps = spec.target_fps
+        self.bitrate_kbps = spec.bitrate_kbps
+        self.format = "YUYV"
+        self.profile_modified = False
+
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
             "schema-version": SCHEMA_VERSION,
             "camera": self.camera,
             "profile": self.profile,
+            "profile-modified": self.profile_modified,
             "width": self.width,
             "height": self.height,
             "fps": self.fps,
-            "mjpeg": self.mjpeg,
+            "format": self.format,
             "bitrate-kbps": self.bitrate_kbps,
             "encoder": self.encoder,
+            "video-codec": self.video_codec,
+            "container": self.container,
             "audio-enabled": self.audio_enabled,
             "audio-device": self.audio_device,
+            "audio-codec": self.audio_codec,
+            "audio-bitrate-kbps": self.audio_bitrate_kbps,
             "mic-gain": self.mic_gain,
             "blur-enabled": self.blur_enabled,
             "blur-strength": self.blur_strength,
             "blur-quality": self.blur_quality,
             "blur-softness": self.blur_softness,
+            "show-stream-info": self.show_stream_info,
+            "stream-info-width": self.stream_info_width,
+            "stream-info-height": self.stream_info_height,
             "minimal-mode": self.minimal_mode,
             "output-dir": self.output_dir,
             "window-width": self.window_width,
@@ -153,24 +238,44 @@ class Config:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Config":
         known = {item.name for item in fields(cls)} - {"extra"}
-        extra = {key: value for key, value in data.items() if key not in known and key != "schema-version"}
+        legacy_aliases = {"schema-version", "bitrate_kbps", "audio_enabled", "audio_device",
+                          "mic_gain", "camera_profiles", "window_width", "window_height"}
+        extra = {
+            key: value
+            for key, value in data.items()
+            if key not in known and key not in legacy_aliases
+        }
+        raw_version = _int(data.get("schema-version"), 0)
+        raw_format = data.get("format")
+        if raw_format is None:
+            raw_format = "MJPG" if bool(data.get("mjpeg", False)) else "YUYV"
         config = cls(
-            schema_version=_int(data.get("schema-version"), 0),
+            schema_version=raw_version,
             camera=_optional_str(data.get("camera")),
-            profile=str(data.get("profile", "balanced")),
+            profile=normalize_profile(data.get("profile")),
+            profile_modified=bool(data.get("profile-modified", False)),
             width=_int(data.get("width"), 1280),
             height=_int(data.get("height"), 720),
             fps=_int(data.get("fps"), 25),
-            mjpeg=bool(data.get("mjpeg", False)),
-            bitrate_kbps=_int(data.get("bitrate-kbps", data.get("bitrate_kbps")), 1000),
+            format=str(raw_format),
+            bitrate_kbps=_int(data.get("bitrate-kbps", data.get("bitrate_kbps")), 1200),
             encoder=str(data.get("encoder", "auto")),
+            video_codec=str(data.get("video-codec", "auto")),
+            container=str(data.get("container", "mp4")),
             audio_enabled=bool(data.get("audio-enabled", data.get("audio_enabled", False))),
             audio_device=_optional_str(data.get("audio-device", data.get("audio_device"))),
+            audio_codec=str(data.get("audio-codec", "aac")),
+            audio_bitrate_kbps=_int(
+                data.get("audio-bitrate-kbps", data.get("audio_bitrate_kbps")), 128
+            ),
             mic_gain=_int(data.get("mic-gain", data.get("mic_gain")), 100),
             blur_enabled=bool(data.get("blur-enabled", False)),
             blur_strength=_int(data.get("blur-strength"), 50),
             blur_quality=str(data.get("blur-quality", "balanced")),
             blur_softness=_int(data.get("blur-softness"), 50),
+            show_stream_info=bool(data.get("show-stream-info", False)),
+            stream_info_width=_int(data.get("stream-info-width"), 320),
+            stream_info_height=_int(data.get("stream-info-height"), 260),
             minimal_mode=bool(data.get("minimal-mode", False)),
             output_dir=str(data.get("output-dir") or data.get("output_dir") or default_output_dir()),
             window_width=_int(data.get("window-width"), 1100),
@@ -181,35 +286,57 @@ class Config:
         if isinstance(profiles, dict):
             for key, value in profiles.items():
                 if isinstance(value, dict):
-                    config.camera_profiles[str(key)] = StoredProfile.from_dict(value)
+                    stored = StoredProfile.from_dict(value)
+                    if raw_version < 2:
+                        stored.manual = True
+                    config.camera_profiles[str(key)] = stored
         focus = data.get("focus") or {}
         if isinstance(focus, dict):
             for key, value in focus.items():
                 if isinstance(value, dict):
                     config.focus[str(key)] = StoredFocus.from_dict(value)
-        config._migrate()
+        config._migrate(raw_version)
         config.normalize()
         return config
 
-    def _migrate(self) -> None:
-        if self.schema_version <= SCHEMA_VERSION:
+    def _migrate(self, raw_version: int) -> None:
+        if raw_version <= SCHEMA_VERSION:
             self.schema_version = SCHEMA_VERSION
         else:
             log.warning(
                 "конфигурация новее приложения (версия %s), неизвестные поля сохранены",
                 self.schema_version,
             )
-        # v0: поля без версии и с подчёркиваниями уже прочитаны в from_dict.
-        if self.schema_version == 0:
-            self.schema_version = 1
+        if raw_version < 2:
+            for stored in self.camera_profiles.values():
+                stored.manual = True
+            log.info("конфигурация обновлена до версии %s", SCHEMA_VERSION)
 
     def save(self, path: Path | None = None) -> None:
         target = path or config_path()
         target.parent.mkdir(parents=True, exist_ok=True)
         payload = json.dumps(self.to_dict(), ensure_ascii=False, indent=2) + "\n"
-        temporary = target.with_suffix(target.suffix + ".tmp")
-        temporary.write_text(payload, encoding="utf-8")
-        os.replace(temporary, target)
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=target.name + ".", suffix=".tmp", dir=str(target.parent)
+        )
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, target)
+            try:
+                directory_fd = os.open(target.parent, os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                pass
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
 
     @classmethod
     def load(cls, path: Path | None = None) -> tuple["Config", str | None]:
@@ -233,6 +360,12 @@ class Config:
         except (TypeError, ValueError) as error:
             log.warning("не удалось разобрать настройки: %s", error)
             return cls(), "Файл настроек повреждён. Использованы значения по умолчанию."
+
+    @classmethod
+    def reset(cls, path: Path | None = None) -> "Config":
+        config = cls()
+        config.save(path)
+        return config
 
 
 def _int(value: Any, default: int) -> int:

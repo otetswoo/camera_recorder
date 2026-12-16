@@ -29,13 +29,14 @@ jobs:
             gstreamer1.0-tools gstreamer1.0-plugins-base \
             gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
             gstreamer1.0-plugins-ugly gstreamer1.0-libav \
-            libv4l-0 desktop-file-utils xvfb
+            libv4l-0 desktop-file-utils appstream xvfb
 
       - name: Check Python syntax
         run: |
           python3 -m compileall -q python/camera_recorder python/tests python/scripts
           sh -n python/scripts/build-all.sh python/scripts/build-flatpak.sh
-          desktop-file-validate python/data/camera-recorder.desktop
+          desktop-file-validate python/data/io.github.otetswoo.camerarecorder.desktop
+          appstreamcli validate --explain --no-net python/data/io.github.otetswoo.camerarecorder.metainfo.xml
 
       - name: Check repository structure and metadata
         run: python3 python/scripts/check_repo.py

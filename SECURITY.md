@@ -4,17 +4,17 @@
 
 | Version | Status |
 |---|---|
-| 0.2.5 | Current source version; security reports are accepted |
-| 0.2.3 and earlier | Historical; fixes are not guaranteed |
+| 0.3.0 | Current source version; security reports are accepted |
+| 0.2.5 and earlier | Historical; fixes are not guaranteed |
 
 ## Reporting a vulnerability
 
 Do not report security vulnerabilities in public GitHub issues, discussions or pull requests.
 
-Once the GitHub repository is published, use GitHub's private vulnerability reporting
-("Report a vulnerability" in the repository's Security tab) if it is enabled. If private
-reporting is unavailable, contact the repository owner through the contact method on their
-GitHub profile and ask for a private channel; no project email address is published yet.
+Use GitHub's private vulnerability reporting ("Report a vulnerability" in the
+repository's Security tab at https://github.com/otetswoo/camera_recorder/security) if it is enabled. If private reporting is
+unavailable, contact the repository owner through the contact method on their GitHub profile
+and ask for a private channel; no project email address is published yet.
 
 Please include:
 
@@ -42,4 +42,4 @@ may contain local device names and paths, so review them before sharing.
 
 Reports about unavailable hardware, audio/video synchronization, visual rendering or codec
 quality without a security consequence are ordinary bugs; use the repository issue tracker
-after publication.
+at https://github.com/otetswoo/camera_recorder/issues.

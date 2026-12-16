@@ -1,4 +1,4 @@
-app-id: org.camera_recorder.CameraRecorder
+app-id: io.github.otetswoo.camerarecorder
 runtime: org.gnome.Platform
 runtime-version: '48'
 sdk: org.gnome.Sdk
@@ -30,7 +30,7 @@ modules:
       - install -d /app/share/camera-recorder /app/bin
       - cp -a camera_recorder models data docs README.md LICENSE THIRD_PARTY_NOTICES.md LICENSES /app/share/camera-recorder/
       - install -m755 packaging/camera-recorder /app/bin/camera-recorder
-      - install -d /app/share/applications /app/share/icons/hicolor/scalable/apps
-      - install -m644 data/camera-recorder.desktop /app/share/applications/org.camera_recorder.CameraRecorder.desktop
-      - sed -i 's/^Icon=camera-recorder$/Icon=org.camera_recorder.CameraRecorder/' /app/share/applications/org.camera_recorder.CameraRecorder.desktop
-      - install -m644 data/camera-recorder.svg /app/share/icons/hicolor/scalable/apps/org.camera_recorder.CameraRecorder.svg
+      - install -d /app/share/applications /app/share/icons/hicolor /app/share/metainfo
+      - install -m644 data/io.github.otetswoo.camerarecorder.desktop /app/share/applications/io.github.otetswoo.camerarecorder.desktop
+      - install -m644 data/io.github.otetswoo.camerarecorder.metainfo.xml /app/share/metainfo/io.github.otetswoo.camerarecorder.metainfo.xml
+      - cp -a data/icons/hicolor/. /app/share/icons/hicolor/
