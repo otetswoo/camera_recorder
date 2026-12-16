@@ -21,7 +21,6 @@ PROJECT_URL = "https://github.com/otetswoo/camera_recorder"
 
 REQUIRED_FILES = (
     "README.md",
-    "README.ru.md",
     "LICENSE",
     "CHANGELOG.md",
     "CONTRIBUTING.md",
@@ -133,7 +132,6 @@ def check_python_syntax(errors: list[str]) -> None:
 def check_private_paths(errors: list[str]) -> None:
     roots = [
         ROOT / "README.md",
-        ROOT / "README.ru.md",
         ROOT / "CONTRIBUTING.md",
         ROOT / "SECURITY.md",
         ROOT / "THIRD_PARTY_NOTICES.md",
@@ -237,7 +235,7 @@ def check_app_integration(errors: list[str]) -> None:
         ROOT / "python/scripts/build-all.sh",
         ROOT / "python/packaging/rpm/camera-recorder.spec",
     }
-    for entry in ("README.md", "README.ru.md", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md",
+    for entry in ("README.md", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md",
                   "pyproject.toml", ".github", "python"):
         base = ROOT / entry
         files = [base] if base.is_file() else sorted(base.rglob("*"))

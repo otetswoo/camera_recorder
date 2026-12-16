@@ -1,92 +1,69 @@
 # Camera Recorder
 
-Camera Recorder is a Linux desktop application for previewing a webcam, recording MP4 video
-(H.264/HEVC) with AAC audio, and controlling V4L2 focus. The user interface is built with GTK4,
-media processing uses GStreamer, and the application is written in Python 3 with PyGObject.
+**A lightweight webcam recording application for Linux.**
 
-The application uses standard GTK4/GDK APIs and is intended for GNOME, KDE Plasma and XFCE4 on
-both X11 and Wayland. GDK selects the backend automatically; the application never forces
-`GDK_BACKEND`.
+[English](#english) · [Русский](#русский)
 
-The environment verified in this repository is **ALT Workstation 11.2, GNOME 48, Wayland,
-x86_64**; X11 behavior was checked only through XWayland when an X11 backend was forced
-externally by the test harness. Native Xorg, KDE Plasma, XFCE4 and ALT Education 11.2 were not
-available in the test environment and remain unverified.
+---
 
-Current source version: **0.3.0**. Project: <https://github.com/otetswoo/camera_recorder>. See [CHANGELOG.md](CHANGELOG.md) and
-[README.ru.md](README.ru.md) (Russian version).
+## English
 
-## Features
+### Overview
 
-- V4L2 camera discovery through sysfs and GStreamer; stable device IDs based on VID/PID/serial
-  when available, without hard-coding `/dev/videoN`.
-- Camera switching and supported video-mode enumeration, quality profiles, H.264/HEVC recording
-  to MP4.
-- Optional audio recording (AAC) from a selected microphone, with 0–200 % gain and a level meter.
-  PulseAudio, PipeWire (Pulse compatibility) and ALSA inputs are supported through GStreamer.
-- Preview through `gtk4paintablesink`, with an `appsink` fallback.
-- V4L2 autofocus and manual focus with a background worker, generation checks and timeouts.
-- Minimalist mode (F11, exit with Esc), adaptive controls and window sizing for 16:9, 4:3 and
-  other supported aspect ratios.
-- Optional background blur using the bundled MediaPipe Selfie Segmentation ONNX model with
-  OpenCV DNN or ONNX Runtime.
-- Per-camera settings stored in `$XDG_CONFIG_HOME/camera-recorder/config.json`.
-- Diagnostics: `--diagnostics`, `--list-devices`, `--verify-encoders`, `--self-test`,
-  `--gui-selftest`; self-tests accept `--with-audio`. Diagnostics work without a GUI and report
-  missing components with actionable package names.
+Camera Recorder is a Linux desktop application for previewing a webcam and recording video with audio. It is written in Python 3 with PyGObject, uses GTK4 for the interface and GStreamer for capture, preview and recording. The current source version is **0.3.0**; see [CHANGELOG.md](CHANGELOG.md) for the version history. The project is hosted at <https://github.com/otetswoo/camera_recorder>.
 
-## Screenshots
+<!-- Add interface screenshots here later. -->
 
-No suitable, non-personal UI screenshots are included in this repository. The interface has been
-checked with the GUI self-test; camera frames and test recordings are kept out of the public
-source tree.
+### Features
 
-## Supported cameras and functions
+- V4L2 camera discovery through sysfs and GStreamer, with stable device IDs based on VID/PID/serial data when available and no hard-coded `/dev/videoN` paths.
+- Camera switching and enumeration of supported video modes. Resolution, frame rate and input format (for example YUYV or MJPG) can be selected from the camera's reported capabilities; custom width/height is validated against the same mode list.
+- Three recording profiles plus manual overrides for resolution, frame rate, input format, video codec, video bitrate, container, audio codec, audio bitrate, encoder, microphone and output folder.
+- Optional audio recording from a selected microphone, with 0–200 % gain and a level display. PulseAudio, PipeWire through its Pulse compatibility layer, and ALSA sources are supported through GStreamer.
+- Preview through `gtk4paintablesink`, with an `appsink` fallback when the GStreamer GTK4 sink is unavailable.
+- V4L2 autofocus and manual focus controls on cameras that expose them; unsupported controls are disabled and the reason is shown.
+- Optional background blur using the bundled MediaPipe Selfie Segmentation ONNX model with OpenCV DNN or ONNX Runtime.
+- Inline stream-information block in the top-right corner of the preview area. The **Show stream information** switch in Settings controls this existing block; no separate window or application is created.
+- Minimalist window mode (`F11` to toggle, `Esc` to leave), adaptive interface states based on the available width and height, and free window resizing without artificial size requests tied to the camera resolution.
+- Per-camera settings stored in `$XDG_CONFIG_HOME/camera-recorder/config.json` (normally `~/.config/camera-recorder/config.json`).
+- Diagnostics and self-tests: `--diagnostics`, `--list-devices`, `--verify-encoders`, `--self-test`, `--gui-selftest`; self-tests accept `--with-audio`. Diagnostics work without a GUI and report missing components with package hints.
 
-The following functions were verified on the target platform with two USB cameras:
+### Compatibility and tested configurations
 
-| Function | Verified state |
+The configuration verified in the available test environment is **ALT Workstation 11.2, GNOME 48, Wayland, x86_64**. The environment had GTK 4.20.3, GStreamer 1.26.10, Python 3.12.13 and PyGObject 3.50.0.
+
+| Area | Verification status |
 |---|---|
-| Camera discovery and switching | Verified with two USB V4L2 cameras |
-| Preview and recording | H.264/HEVC MP4, including recording with audio |
-| Audio | AAC recording with USB and integrated microphones |
-| Focus | Autofocus and manual V4L2 focus on one camera; another camera without focus controls |
-| Background blur | Preview and recording with the bundled ONNX model |
-| Minimalist mode and adaptive layout | Verified by GUI self-test; mouse drag has unit-level coverage only |
+| Wayland on GNOME 48 | Verified on ALT Workstation 11.2 |
+| X11 | Tested only through XWayland when an X11 backend was forced externally by the test harness; native Xorg is unverified |
+| KDE Plasma, XFCE4, ALT Education 11.2 | Not verified in the available test environment |
+| Camera discovery, mode switching, preview and recording | Verified in development on V4L2/UVC hardware; the exact camera set is hardware-dependent |
+| Recording with audio | Verified with the available microphone and AAC output |
+| V4L2 focus | Supported for cameras that expose autofocus or absolute focus controls; availability depends on the camera |
+| Background blur | Implemented with the bundled ONNX model and OpenCV DNN or ONNX Runtime; visual verification with a person in frame has not been performed |
+| Minimalist mode and adaptive layout | Covered by the GUI self-test; mouse dragging and resizing have limited manual verification |
 
-V4L2/UVC cameras in general are expected to work, but only the two test cameras are confirmed.
-Camera models, serial numbers and per-machine device paths are not published.
+The application uses standard GTK4/GDK APIs and does not force `GDK_BACKEND`; GDK selects Wayland or X11 automatically. Generic V4L2/UVC cameras are expected to work, but individual camera models and device-specific behavior are not guaranteed. Camera models, serial numbers and machine-specific device paths are not published.
 
-## Technology stack
+### Requirements and dependencies
 
-- Python 3.12 (supported minimum: Python 3.10), PyGObject 3.50
-- GTK 4.20 (minimum supported GTK 4.0; `Gtk.FileDialog` has a `Gtk.FileChooserNative`
-  fallback), GStreamer 1.26
-- V4L2 ioctls through Python `ctypes`/`fcntl`
-- PulseAudio/PipeWire and ALSA audio sources, GStreamer AAC encoding and `mp4mux`
-- Optional blur stack: NumPy, OpenCV (DNN) and/or ONNX Runtime
-- Bundled model: MediaPipe Selfie Segmentation ONNX, Apache-2.0
+- Python 3.10 or newer (verified with Python 3.12.13) and PyGObject.
+- GTK4 runtime **and** the `Gtk-4.0`/`Gdk-4.0` GObject Introspection typelibs. The GTK4 runtime library alone is not sufficient.
+  - ALT Linux: `libgtk4`, `libgtk4-gir`
+  - Debian/Ubuntu: `gir1.2-gtk-4.0`
+- GStreamer 1.20 or newer (verified with 1.26.10) with the `Gst-1.0` and `GstApp-1.0` typelibs and base, good, bad, ugly and libav plugin sets.
+  - ALT Linux: `gstreamer1.0`, `libgstreamer1.0-gir`, `libgst-plugins1.0-gir`, `gst-plugins-base1.0`, `gst-plugins-good1.0`, `gst-plugins-bad1.0`, `gst-plugins-ugly1.0`, `gst-libav`
+  - Debian/Ubuntu: `gir1.2-gstreamer-1.0`, `gir1.2-gst-plugins-base-1.0`, `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good`, `gstreamer1.0-plugins-bad`, `gstreamer1.0-plugins-ugly`, `gstreamer1.0-libav`
+- `gst-plugin-gtk4` (ALT) or `gstreamer1.0-gtk4` (Debian/Ubuntu) is recommended for the `gtk4paintablesink` preview path. Without it, the application uses the `appsink` fallback.
+- Working GStreamer encoders and parsers for the selected output format. The required plugins depend on the chosen video codec, audio codec and container; `--diagnostics` and `--verify-encoders` show what is available on the system.
+- V4L2 access to `/dev/video*`. The user normally needs membership in the `video` group.
+- Optional background blur: NumPy and either OpenCV (with ONNX DNN support) or ONNX Runtime. The bundled model is in `python/models/`. If these components are missing, the application reports why blur is unavailable; other functions continue to work.
 
-## System requirements
+### Installation
 
-- Verified environment: **ALT Workstation 11.2, GNOME 48, Wayland, x86_64**
-- Python 3.10+ with PyGObject (`python3-module-pygobject3` in ALT, `python3-gi` in
-  Debian/Ubuntu) and GObject Introspection typelibs
-- GTK4 runtime **and** `Gtk-4.0`/`Gdk-4.0` typelibs (`libgtk4-gir` in ALT;
-  `gir1.2-gtk-4.0` in Debian/Ubuntu). The GTK4 runtime library alone is not sufficient.
-- GStreamer 1.20+ (verified with 1.26.10) with Gst-1.0 and GstApp-1.0 typelibs
-  (`libgstreamer1.0-gir` and `libgst-plugins1.0-gir` in ALT;
-  `gir1.2-gstreamer-1.0` and `gir1.2-gst-plugins-base-1.0` in Debian/Ubuntu), base,
-  good, bad, ugly and libav plugins, plus `gst-plugin-gtk4` for `gtk4paintablesink`
-- H.264/HEVC encoders available through GStreamer (software and/or VA-API)
-- V4L2 access to `/dev/video*`; the user must normally be in the `video` group
-- Optional: NumPy and OpenCV (or ONNX Runtime) for background blur
+No binary releases or remote package repository are published in GitHub Releases. Build from the source tree or use the locally built packages described in [Building from source and packages](#building-from-source-and-packages).
 
-## Installation on ALT Linux
-
-Published binary releases and a remote package repository are not provided in GitHub Releases;
-build packages locally from the source tree. Install the system dependencies with ALT's package
-manager:
+On ALT Linux, install the system dependencies as administrator. Use `sudo` if it is configured, or run the same package-manager command as root (for example after `su -`):
 
 ```sh
 sudo apt-get install python3 python3-module-pygobject3 libgtk4 libgtk4-gir \
@@ -94,49 +71,76 @@ sudo apt-get install python3 python3-module-pygobject3 libgtk4 libgtk4-gir \
   gst-plugins-good1.0 gst-plugins-bad1.0 gst-plugins-ugly1.0 gst-libav gst-plugin-gtk4
 ```
 
-For background blur, also install `python3-module-numpy` and `python3-module-opencv`.
-After building a package locally, install the RPM with the ALT package manager (`epm` or
-`apt-get`) or install the Flatpak bundle with `flatpak install --user <bundle>`. RPM and DEB
-artifacts produced during preparation were unpacked and checked, not installed system-wide.
+For background blur, also install `python3-module-numpy` and `python3-module-opencv`. After building a package locally, install the RPM with ALT's package manager (`apt-get` or `epm`) using administrator rights.
 
-The Debian/Ubuntu package depends on `python3`, `python3-gi`, `gir1.2-gtk-4.0`,
-`gir1.2-gstreamer-1.0`, `gir1.2-gst-plugins-base-1.0`, GStreamer base/good/bad/ugly/libav
-plugins; it has no GNOME or KDE dependency. `gstreamer1.0-gtk4` is recommended for the
-fastest preview path; without it the application uses its `appsink` preview fallback.
+For Debian/Ubuntu, install the Python, GTK4 and GStreamer dependencies listed above; install `gstreamer1.0-gtk4` for the faster preview path and `python3-numpy`/`python3-opencv` if you want background blur. Install a locally built `.deb` with `apt` or `dpkg` using administrator rights. The `.deb` package targets these base/GStreamer dependencies and does not require a GNOME or KDE desktop package; it has not been verified on a Debian/Ubuntu system in this test environment.
 
-## Running from source
+To install a locally built Flatpak bundle for the current user:
+
+```sh
+flatpak install --user dist/camera-recorder-0.3.0.flatpak
+```
+
+An AppImage can be made executable and started directly:
+
+```sh
+chmod +x dist/camera-recorder-0.3.0-x86_64.AppImage
+./dist/camera-recorder-0.3.0-x86_64.AppImage
+```
+
+The AppImage is **not fully self-contained**: it uses the system Python, PyGObject/GIR typelibs, GTK4 and GStreamer stack. The required system dependencies must be installed on the target machine; on a minimal system without GTK4, use the RPM, DEB or Flatpak instead.
+
+To run directly from the source tree, use:
 
 ```sh
 cd python
 python3 -m camera_recorder
 ```
 
-Useful commands:
+From the repository root, `PYTHONPATH=python python3 -m camera_recorder` is equivalent.
+
+### Running
 
 ```sh
 python3 -m camera_recorder --version
 python3 -m camera_recorder --diagnostics
 python3 -m camera_recorder --list-devices
+python3 -m camera_recorder --verify-encoders
 python3 -m camera_recorder --self-test --test-source --seconds 3
 python3 -m camera_recorder --self-test --test-source --with-audio --seconds 3
 python3 -m camera_recorder --gui-selftest --seconds 3
+python3 -m camera_recorder --reset-config
 ```
 
-If OpenCV/ONNX Runtime are not installed system-wide, place the optional blur dependencies in
-`python/.blur-deps` (for example with `python3 -m pip install --target .blur-deps numpy
-opencv-python-headless onnxruntime`) or pass `CAMERA_RECORDER_VENDOR`. The application checks
-for the bundled model and reports why blur is unavailable if a dependency is missing.
+`--reset-config` explicitly overwrites the user configuration. The remaining commands are read-only checks or self-tests; the self-test commands write their test recordings to the selected output directory. `--debug` enables more detailed logging.
 
-## Settings
+If OpenCV or ONNX Runtime is not installed system-wide, place optional blur dependencies in `python/.blur-deps` (for example with `python3 -m pip install --target python/.blur-deps numpy opencv-python-headless onnxruntime`) or set `CAMERA_RECORDER_VENDOR` to a directory containing them. The application checks for the bundled model and reports the reason if blur cannot be enabled.
 
-The Settings window controls the camera, recording and audio options: quality profile,
-resolution (including validated custom width/height), frame rate, input format, video codec,
-bitrate, container, microphone selection and gain, audio codec and bitrate, output folder,
-encoder, focus, background blur, and the inline stream-information block. Settings are stored in
-`$XDG_CONFIG_HOME/camera-recorder/config.json` (normally `~/.config/camera-recorder/config.json`)
-and restored on the next start; `--reset-config` explicitly resets them.
+### Settings and profiles
 
-## Building
+The Settings window contains camera, recording, audio, focus, blur and application options:
+
+- **Profiles:**
+  - **Minimal** — smallest resolution supported by the camera, target 12 fps, low bitrate; automatic codec selection resolves to H.264.
+  - **Standard** — target around 1280×720 at 25 fps and a moderate bitrate; automatic codec selection resolves to H.264.
+  - **High quality** — up to 1920×1080 at 30 fps with a higher bitrate; automatic codec selection prefers H.265/HEVC when a working encoder is available.
+  - The actual resolution and frame rate are bounded by the camera's supported modes. Manual changes mark the selected profile as modified; choosing a built-in profile again restores its defaults.
+- **Camera and mode:** camera selection, resolution (including validated custom width/height), frame rate and camera input format. Changing camera, profile or mode is blocked during recording.
+- **Video:** video codec (`auto`, H.264, H.265/HEVC, VP9 or AV1), bitrate, container (MP4, MKV or WebM) and encoder preference.
+- **Supported output combinations** (when the corresponding GStreamer encoders, parsers and muxers are installed):
+  - MP4: H.264 or H.265/HEVC video; AAC audio.
+  - MKV: H.264, H.265/HEVC, VP9 or AV1 video; AAC or Opus audio.
+  - WebM: VP9 or AV1 video; Opus audio.
+  - MJPEG is supported as a camera input format, not as a final output codec. AV1, VP9 and Opus depend on installed GStreamer plugins and may be unavailable; incompatible combinations are rejected or replaced by a compatible choice with a warning.
+- **Audio:** enable/disable recording, select a microphone, set gain up to 200 %, choose AAC or Opus and set the audio bitrate.
+- **Focus:** autofocus and manual absolute focus for cameras that expose V4L2 focus controls.
+- **Background blur:** enable/disable, strength, mask softness and quality mode. Availability depends on NumPy and OpenCV DNN or ONNX Runtime plus the bundled model; the saved preference is preserved if components are unavailable.
+- **Stream information:** the **Show stream information** switch controls the existing inline block in the top-right corner of the main window. It applies immediately in preview and recording and is saved.
+- **Output and information:** output folder, encoder preference, and the **About** section with the application version and project link.
+
+Settings are stored in `$XDG_CONFIG_HOME/camera-recorder/config.json` (normally `~/.config/camera-recorder/config.json`). The schema is version 2, writes use a temporary file, and per-camera profiles and focus values are keyed by the camera's stable ID. `--reset-config` is the explicit way to reset them.
+
+### Building from source and packages
 
 RPM, DEB and AppImage:
 
@@ -144,20 +148,9 @@ RPM, DEB and AppImage:
 ./python/scripts/build-all.sh
 ```
 
-The script needs `rpmbuild`, `dpkg-deb`, Python 3, and an `appimagetool` executable
-(default path: `build/appimage-tools/appimagetool-x86_64.AppImage`; override with
-`APPIMAGETOOL`). It does not install packages into the system. Artifacts are written to `dist/`:
+The script needs `rpmbuild`, `dpkg-deb`, Python 3 and an executable `appimagetool` (default path `build/appimage-tools/appimagetool-x86_64.AppImage`; override with `APPIMAGETOOL`). It does not install packages into the system. Artifacts are written to `dist/` with names based on `<version>`, for example `camera-recorder-<version>-<release>.x86_64.rpm`, `camera-recorder_<version>_amd64.deb` and `camera-recorder-<version>-x86_64.AppImage`.
 
-- `camera-recorder-0.3.0-alt5.x86_64.rpm`
-- `camera-recorder_0.3.0_amd64.deb`
-- `camera-recorder-0.3.0-x86_64.AppImage`
-
-DEB and AppImage include the optional vendor directory if `python/.blur-deps` exists.
-The AppImage intentionally does not bundle GTK4, PyGObject/GIR typelibs or GStreamer: it uses
-the system Python/GTK/GStreamer stack and requires those dependencies on the target system
-(see the preflight message and diagnostics). This avoids ABI conflicts with the host's GDK
-backend and GStreamer plugins, but means an AppImage is not self-contained on a minimal system
-without GTK4; use the RPM/DEB or Flatpak bundle on such systems.
+DEB and AppImage include the optional vendor directory only when `python/.blur-deps` exists. The AppImage uses the system Python/GTK/GStreamer stack and therefore requires those dependencies on the target system, as described in [Installation](#installation).
 
 Flatpak:
 
@@ -165,14 +158,9 @@ Flatpak:
 ./python/scripts/build-flatpak.sh
 ```
 
-This script requires `flatpak` and the `org.gnome.Platform//48` runtime. It writes
-`dist/camera-recorder-0.3.0.flatpak`. The sandbox uses Wayland with X11 fallback, PulseAudio
-socket for the microphone, `--device=all` for V4L2 `/dev/video*` (Flatpak has no separate V4L2
-permission), and `--filesystem=xdg-videos`. Camera portal access is not used by GStreamer
-`v4l2src`; without `--device=all` or a working portal, camera access is unavailable and the
-application reports an error instead of crashing.
+The script needs `flatpak` and the `org.gnome.Platform//48` runtime and writes `dist/camera-recorder-0.3.0.flatpak`. The Flatpak sandbox uses Wayland with X11 fallback, the PulseAudio socket for the microphone, `--device=all` for V4L2 `/dev/video*` (Flatpak has no separate V4L2 permission) and `--filesystem=xdg-videos`. Camera portal access is not used by GStreamer `v4l2src`; without `--device=all` or a working portal, camera access is unavailable and the application reports an error instead of crashing.
 
-## Testing
+### Testing
 
 ```sh
 python3 -m compileall -q python/camera_recorder python/tests
@@ -180,62 +168,37 @@ python3 -m pytest -q
 CAMERA_RECORDER_HW=1 python3 -m pytest -q -m hardware
 ```
 
-The default suite includes unit tests for dependency detection, GDK backend classification
-(X11/Wayland/XWayland), diagnostics degradation without GStreamer, and audio source factories.
-Hardware and GUI self-tests remain explicit and never report unavailable hardware as passed.
-
-The default test suite skips hardware tests unless `CAMERA_RECORDER_HW=1` is set. GUI tests also
-skip when no graphical session is available. If `pytest` is not installed system-wide, the
-project-local fallback is:
+The default suite contains unit tests for dependency detection, GDK backend classification (X11/Wayland/XWayland), diagnostics degradation without GStreamer, configuration migration and audio source selection, plus integration and GUI tests. Hardware tests are skipped unless `CAMERA_RECORDER_HW=1` is set; GUI tests are skipped when no graphical session is available. If `pytest` is not installed system-wide, the project-local fallback is:
 
 ```sh
 PYTHONPATH=python/.test-deps python3 -m pytest -q
 ```
 
-CI runs syntax checks, repository structure checks, pytest and a headless GUI test session on
-Ubuntu with GTK4, GStreamer and pytest dependencies. Hardware-dependent behavior is never
-replaced with a synthetic pass; unavailable hardware is reported as skipped.
+CI runs syntax checks, repository structure checks, `pytest` and a headless GUI test session on Ubuntu with GTK4, GStreamer and pytest dependencies. Unavailable hardware is reported as skipped, never as a synthetic pass.
 
-## Limitations and known issues
+### Limitations
 
-- 0.3.0 has not been declared a final release and no GitHub Release or binary package
-  asset has been published. Visual background-blur verification with a person in frame has
-  not been performed.
-- Native Xorg (without XWayland), KDE Plasma, XFCE4 and ALT Education 11.2 are not installed in
-  the test environment. Their compatibility is addressed in code and package metadata, but those
-  combinations remain unverified until tested on the target machines.
-- Actual mouse dragging of the minimalist window in GNOME Wayland is not automated; unit tests
-  cover the `Gdk.Toplevel.begin_move` predicate and call path.
-- 4:3 and aspect-ratio changes on real cameras were verified only by unit tests in the
-  preparation environment; the available camera stream is 16:9.
-- Manual window resizing across all adaptive ranges and the `tiny` state were not tested with a
-  mouse. Outer window corners depend on the compositor.
-- Auto-hide of the panel and a "Fill" mode were not implemented.
-- The RPM relies on system NumPy/OpenCV for blur; in the preparation environment those packages
-  were not installed system-wide.
-- Generic camera compatibility, long recordings, USB reconnection, microphone hot-unplug and
-  A/V synchronization require validation on the target hardware.
-- AppImage relies on system GTK4/GStreamer/PyGObject typelibs; it is not a fully self-contained
-  bundle. Flatpak camera access uses broad `--device=all` because a V4L2 portal path is not
-  available to GStreamer `v4l2src`.
+- Version 0.3.0 is not a final release; no GitHub Release or binary package asset is published.
+- Native Xorg (without XWayland), KDE Plasma, XFCE4 and ALT Education 11.2 are not verified in the available test environment. Their compatibility is addressed in the source and package metadata, but they remain untested until tested on the target machines.
+- Visual background-blur verification with a person in frame has not been performed.
+- Actual mouse dragging of the minimalist window in GNOME Wayland is not automated; unit tests cover the `Gdk.Toplevel.begin_move` predicate and call path. Manual resizing across all adaptive ranges and the `tiny` state were not tested with a mouse; outer window corners depend on the compositor.
+- 4:3 and aspect-ratio changes on real cameras were verified only by unit tests in the preparation environment; the available camera stream is 16:9.
+- Generic camera compatibility, long recordings, USB reconnection, microphone hot-unplug and A/V synchronization require validation on target hardware.
+- The RPM relies on system NumPy and OpenCV for blur; if they are missing, blur is unavailable. DEB/AppImage/Flatpak include optional vendor dependencies only when they are present during the build.
+- AppImage relies on system GTK4/GStreamer/PyGObject typelibs and is not a fully self-contained bundle. Flatpak camera access uses broad `--device=all` because a V4L2 portal path is not available to GStreamer `v4l2src`.
 
-## License
+### License and third-party components
 
-Camera Recorder's own source code is licensed under **GNU GPL v3.0 only**
-(SPDX: `GPL-3.0-only`). The full official license text is in [LICENSE](LICENSE).
-Project author: Vladimir Kalyuzhin. The bundled MediaPipe Selfie Segmentation model remains
-Apache-2.0; its full text is in `LICENSES/Apache-2.0.txt`.
+Camera Recorder's own source code is licensed under **GNU GPL v3.0 only** (SPDX: `GPL-3.0-only`). The full official license text is in [LICENSE](LICENSE). Project author: Vladimir Kalyuzhin.
 
-## Third-party components
+The bundled MediaPipe Selfie Segmentation model remains under its own license, Apache-2.0; see [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt). Third-party libraries, tools, models and optional Python packages are listed with sources, versions, licenses and distribution notes in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). System libraries such as GTK, GStreamer and PyGObject are not bundled in the source repository or in the RPM; optional Python wheels bundled into DEB/AppImage/Flatpak retain their own licenses. The notices summarize metadata and do not replace the complete upstream license texts; license metadata and source URLs should be rechecked when dependencies or model versions change.
 
-Third-party libraries, tools, and the bundled ONNX model are listed with versions, licenses,
-sources and distribution status in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). System
-libraries (GTK, GStreamer, PyGObject) are not bundled in the source repository or in the RPM.
-Optional Python wheels bundled into DEB/AppImage/Flatpak retain their own licenses.
+### Feedback and bug reports
 
-## Documentation and feedback
+Use the GitHub issue tracker for bug reports and feature requests: <https://github.com/otetswoo/camera_recorder/issues>. Do not report security vulnerabilities in public issues; follow [SECURITY.md](SECURITY.md) and use GitHub's private vulnerability reporting or contact the repository owner through their GitHub profile.
 
-- [README.ru.md](README.ru.md) — Russian README
+Documentation and development references:
+
 - [python/README.md](python/README.md) — developer notes
 - [python/docs/architecture-python.md](python/docs/architecture-python.md) — architecture
 - [python/docs/report-0.2.4.md](python/docs/report-0.2.4.md) — 0.2.4 verification report
@@ -245,44 +208,204 @@ Optional Python wheels bundled into DEB/AppImage/Flatpak retain their own licens
 - [SECURITY.md](SECURITY.md) — vulnerability reporting
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — third-party notices
 
-Bug reports and feature requests should be submitted through [GitHub Issues](https://github.com/otetswoo/camera_recorder/issues).
-Security issues must not be reported in public issues; follow [SECURITY.md](SECURITY.md).
-
-
 ---
 
-## Version 0.3.0: profiles, camera modes and manual settings
+## Русский
 
-- **Three built-in profiles:** Minimal (smallest supported camera resolution, gentle FPS, low bitrate, H.264), Standard (around 720p at 25 FPS, H.264, moderate bitrate), High quality (maximum camera resolution/FPS, higher bitrate, H.265 when an encoder is available).
-- **Camera mode switching:** the main window exposes mode, resolution, FPS and input-format selectors (YUYV/MJPG and others). The pipeline is rebuilt in the background and GStreamer negotiated caps are verified before a mode is shown as active. Mode, profile and camera changes are blocked during recording with an explanation.
-- **Manual selection:** every camera-supported resolution, dependent FPS values and input formats are selectable; "Custom resolution…" validates manual width/height against the camera's real mode list. Manual changes keep the selected profile marked as modified; selecting the built-in profile again restores its defaults.
-- **Advanced settings:** video codec (auto/H.264/H.265/VP9/AV1), video bitrate, container (MP4/MKV/WebM), audio codec (AAC/Opus), audio bitrate, microphone, gain, audio on/off, output folder, encoder, blur and focus. Incompatible combinations are rejected or substituted with a warning.
-- **Formats:** H.264/HEVC in MP4/MKV, VP9 in WebM/MKV, AV1 in WebM/MKV only when a working encoder exists; MJPEG is an input format only. Encoder availability is checked through GStreamer.
-- **Settings persistence:** `~/.config/camera-recorder/config.json` (respecting `XDG_CONFIG_HOME`), schema v2, atomic write via temporary file, migration of legacy profiles (`small`/`economy` → `minimal`, `balanced` → `standard`, `max` → `high`), per-camera settings keyed by stable camera ID. Reset: `camera-recorder --reset-config` (explicitly overwrites the configuration).
-- **Recording status:** elapsed time, file size, resolution/FPS, codec, measured current bitrate, estimated size per hour and audio state.
-- **Headless diagnostics:** `camera-recorder --diagnostics` and `python3 -m camera_recorder --diagnostics` report versions, GTK4/typelib, session, GStreamer, codecs, muxers, cameras with resolutions/FPS/formats, audio devices and optional components; they degrade gracefully without GTK4, camera or optional codecs.
-- **Troubleshooting:** if a mode cannot be applied, choose an available one from the refreshed list; for `Namespace Gtk not available for version 4.0` install `libgtk4-gir` (ALT) or `gir1.2-gtk-4.0` (Debian); run `python3 -m camera_recorder` from `python/` or with `PYTHONPATH`. On ALT Linux prefer the RPM package.
+### Обзор
 
+Camera Recorder — приложение для Linux для предпросмотра веб-камеры и записи видео со звуком. Оно написано на Python 3 с PyGObject, использует GTK4 для интерфейса и GStreamer для захвата, предпросмотра и записи. Текущая версия исходников — **0.3.0**; история изменений находится в [CHANGELOG.md](CHANGELOG.md). Проект размещён по адресу <https://github.com/otetswoo/camera_recorder>.
 
+### Возможности
 
-### UI and integration update 0.3.0
+- Обнаружение V4L2-камер через sysfs и GStreamer; устойчивые ID устройств по VID/PID/serial, когда они доступны, без жёсткой привязки к `/dev/videoN`.
+- Переключение камер и перечисление поддерживаемых видеорежимов. Разрешение, частота кадров и формат входного потока (например, YUYV или MJPG) выбираются из реальных возможностей камеры; ручной ввод ширины и высоты проверяется по тому же списку режимов.
+- Три профиля записи и ручная настройка разрешения, частоты кадров, входного формата, видеокодека, видеобитрейта, контейнера, аудиокодека, аудиобитрейта, кодировщика, микрофона и папки сохранения.
+- Необязательная запись звука с выбранного микрофона, усиление 0–200 % и отображение уровня. Источники PulseAudio, PipeWire через слой совместимости Pulse и ALSA поддерживаются через GStreamer.
+- Предпросмотр через `gtk4paintablesink` с резервным вариантом `appsink`, если GTK4-приёмник GStreamer недоступен.
+- Автофокус и ручной фокус V4L2 на камерах, которые предоставляют соответствующие элементы управления; недоступные элементы отключаются, причина показывается пользователю.
+- Необязательное размытие фона с включённой моделью MediaPipe Selfie Segmentation ONNX через OpenCV DNN или ONNX Runtime.
+- Встроенный блок информации о потоке в правом верхнем углу области предпросмотра. Переключатель «Показывать информацию о потоке» в настройках управляет именно этим существующим блоком; отдельное окно или приложение не создаются.
+- Минималистичный режим окна (`F11` — переключение, `Esc` — выход), адаптивные состояния интерфейса по фактическим ширине и высоте и свободное изменение размеров окна без искусственных запросов размера, привязанных к разрешению камеры.
+- Настройки по каждой камере сохраняются в `$XDG_CONFIG_HOME/camera-recorder/config.json` (обычно `~/.config/camera-recorder/config.json`).
+- Диагностика и самопроверки: `--diagnostics`, `--list-devices`, `--verify-encoders`, `--self-test`, `--gui-selftest`; для самопроверки доступен `--with-audio`. Диагностика работает без GUI и сообщает об отсутствующих компонентах с подсказками по пакетам.
 
-- The floating recording-parameters menu has been removed from the main screen. The main window now focuses on camera selection, preview, a compact current-mode line, recording, elapsed time, file size and audio state.
-- All recording settings remain available in the Settings window: profile, resolution (including validated manual entry of a supported resolution), FPS, camera input format, video codec, bitrate, container, microphone, audio on/off, audio codec, audio bitrate and output folder.
-- A compact **About** section was added at the bottom of Settings with the application name, version from the single source `camera_recorder.__version__`, description and a GitHub link when a project URL is present in project metadata.
-- Icon, desktop file, AppStream metainfo and Flatpak manifest use one `Application ID`: `io.github.otetswoo.camerarecorder`. Files: `io.github.otetswoo.camerarecorder.desktop`, `io.github.otetswoo.camerarecorder.metainfo.xml`, and `hicolor/{scalable,256x256,128x128,64x64,48x48}/apps/io.github.otetswoo.camerarecorder.{svg,png}` plus `hicolor/symbolic/apps/io.github.otetswoo.camerarecorder-symbolic.svg`. GTK `application_id`, `prgname`, default icon name and X11 `WM_CLASS` are consistent (`io.github.otetswoo.camerarecorder`).
-- RPM, DEB, Flatpak and AppImage scripts install resources into standard `hicolor` and `applications` paths.
+### Совместимость и проверенные конфигурации
 
+Проверенная в доступной тестовой среде конфигурация — **ALT Workstation 11.2, GNOME 48, Wayland, x86_64**. В окружении были GTK 4.20.3, GStreamer 1.26.10, Python 3.12.13 и PyGObject 3.50.0.
 
-### Main screen and icon fix (0.3.0 update)
+| Область | Статус проверки |
+|---|---|
+| Wayland в GNOME 48 | Проверено на ALT Workstation 11.2 |
+| X11 | Проверялось только через XWayland при внешне заданном X11-backend со стороны тестового стенда; нативный Xorg не проверен |
+| KDE Plasma, XFCE4, ALT Education 11.2 | В доступной тестовой среде не проверялись |
+| Обнаружение камер, переключение режимов, предпросмотр и запись | Проверено при разработке на V4L2/UVC-оборудовании; конкретный набор камер зависит от оборудования |
+| Запись со звуком | Проверена с доступным микрофоном и выходом AAC |
+| Фокус V4L2 | Поддерживается на камерах с автофокусом или абсолютным ручным фокусом; доступность зависит от камеры |
+| Размытие фона | Реализовано с включённой моделью ONNX и OpenCV DNN или ONNX Runtime; визуальная проверка с человеком в кадре не проводилась |
+| Минималистичный режим и адаптивная компоновка | Проверяются GUI-самопроверкой; перетаскивание и изменение размера мышью проверены ограниченно |
 
-- The main window has no artificial size requests tied to the camera resolution; `Gtk.Picture` uses `can-shrink=True` and `ContentFit.CONTAIN`, the window resizes freely during preview and recording, and switching modes or camera resolutions does not resize the window automatically. Adaptive states are chosen from actual width and height (1024×600, 800×450, 640×360, 480×270, 420×236); long labels are shortened with a full tooltip and secondary lines collapse on compact heights.
-- Main screen: the recording information block moved to the top-left corner and shows container/extension, codec, resolution, FPS, size, time, bitrate, hourly estimate and audio state. The control block now contains only the record button, video recording indicator and microphone/level indicator. Profile and floating panel were removed from the main screen; all parameters remain in Settings.
-- Icon: RPM and DEB install icons into the `hicolor` theme and update the icon cache and desktop database through package scripts without a full system refresh. GTK Application ID, desktop filename, AppStream launchable and icon name all match (`io.github.otetswoo.camerarecorder`); on X11 `StartupWMClass=io.github.otetswoo.camerarecorder` matches the measured `WM_CLASS`.
+Приложение использует стандартные API GTK4/GDK и не задаёт `GDK_BACKEND` принудительно; GDK сам выбирает Wayland или X11. Ожидается, что типовые V4L2/UVC-камеры будут работать, но совместимость конкретных моделей и поведение отдельных устройств не гарантируются. Модели камер, серийные номера и пути устройств конкретной машины не публикуются.
 
+### Требования и зависимости
 
-### Stream diagnostics, microphone indicator and blur (0.3.0 update)
+- Python 3.10 или новее (проверено с Python 3.12.13) и PyGObject.
+- Runtime GTK4 **и** typelib-файлы GObject Introspection `Gtk-4.0`/`Gdk-4.0`. Одной runtime-библиотеки GTK4 недостаточно.
+  - ALT Linux: `libgtk4`, `libgtk4-gir`
+  - Debian/Ubuntu: `gir1.2-gtk-4.0`
+- GStreamer 1.20 или новее (проверено с 1.26.10) с typelib-файлами `Gst-1.0` и `GstApp-1.0` и наборами плагинов base, good, bad, ugly и libav.
+  - ALT Linux: `gstreamer1.0`, `libgstreamer1.0-gir`, `libgst-plugins1.0-gir`, `gst-plugins-base1.0`, `gst-plugins-good1.0`, `gst-plugins-bad1.0`, `gst-plugins-ugly1.0`, `gst-libav`
+  - Debian/Ubuntu: `gir1.2-gstreamer-1.0`, `gir1.2-gst-plugins-base-1.0`, `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good`, `gstreamer1.0-plugins-bad`, `gstreamer1.0-plugins-ugly`, `gstreamer1.0-libav`
+- `gst-plugin-gtk4` (ALT) или `gstreamer1.0-gtk4` (Debian/Ubuntu) рекомендуется для быстрого предпросмотра через `gtk4paintablesink`. Без него приложение использует резервный путь `appsink`.
+- Рабочие кодировщики и парсеры GStreamer для выбранного формата вывода. Необходимые плагины зависят от выбранного видеокодека, аудиокодека и контейнера; `--diagnostics` и `--verify-encoders` показывают, что доступно в системе.
+- Доступ к `/dev/video*` через V4L2. Пользователь обычно должен входить в группу `video`.
+- Необязательное размытие фона: NumPy и один из вариантов — OpenCV с поддержкой ONNX DNN или ONNX Runtime. Включённая модель находится в `python/models/`. Если компоненты отсутствуют, приложение сообщает причину недоступности размытия; остальные функции продолжают работать.
 
-- Settings include **Show stream information** (off by default). It shows or hides the existing info block inside the main window in the top-right corner of the preview area, immediately and in both preview and recording modes; the choice is persisted. The block shows camera, actual resolution/FPS/input format, negotiated caps (when space allows), codec, container and extension, file size, recording time, current bitrate and audio state; unknown values are shown as `—`. No separate window, application or Dock icon is created.
-- The long audio level bar was replaced by a compact microphone icon with CSS states: off (grey), enabled/idle (blue), audio activity (accent/filled), audio device error (red). It uses the existing level stream with a threshold and 0.35 s hold; activity is never simulated. Minimal mode uses the same icon.
-- Blur is restored in RPM via explicit `python3-module-opencv` and `python3-module-numpy` dependencies, while DEB/Flatpak/AppImage bundle vendor dependencies. If components are unavailable the saved blur preference is preserved and the settings window explains why. Blur applies immediately, works in normal/minimal modes and persists across starts.
+### Установка
+
+Бинарные релизы и удалённый репозиторий пакетов в GitHub Releases не публикуются. Соберите приложение из исходников или используйте локально собранные пакеты, описанные в разделе [Сборка из исходников и пакеты](#сборка-из-исходников-и-пакеты).
+
+В ALT Linux установите системные зависимости с правами администратора. Используйте `sudo`, если он настроен, или выполните ту же команду пакетного менеджера от root (например, после `su -`):
+
+```sh
+sudo apt-get install python3 python3-module-pygobject3 libgtk4 libgtk4-gir \
+  libgstreamer1.0-gir libgst-plugins1.0-gir gstreamer1.0 gst-plugins-base1.0 \
+  gst-plugins-good1.0 gst-plugins-bad1.0 gst-plugins-ugly1.0 gst-libav gst-plugin-gtk4
+```
+
+Для размытия фона дополнительно установите `python3-module-numpy` и `python3-module-opencv`. После локальной сборки установите RPM штатным пакетным менеджером ALT (`apt-get` или `epm`) с правами администратора.
+
+Для Debian/Ubuntu установите перечисленные выше зависимости Python, GTK4 и GStreamer; для более быстрого предпросмотра установите `gstreamer1.0-gtk4`, а для размытия фона — `python3-numpy` и `python3-opencv`. Локально собранный `.deb` устанавливайте через `apt` или `dpkg` с правами администратора. Пакет `.deb` рассчитан на указанные базовые зависимости и плагины GStreamer и не требует пакетов рабочего стола GNOME или KDE; в данной тестовой среде он не проверялся на Debian/Ubuntu.
+
+Чтобы установить локально собранный Flatpak для текущего пользователя:
+
+```sh
+flatpak install --user dist/camera-recorder-0.3.0.flatpak
+```
+
+AppImage можно сделать исполняемым и запустить напрямую:
+
+```sh
+chmod +x dist/camera-recorder-0.3.0-x86_64.AppImage
+./dist/camera-recorder-0.3.0-x86_64.AppImage
+```
+
+AppImage **не является полностью автономным**: он использует системный стек Python, PyGObject/GIR, GTK4 и GStreamer. Необходимые системные зависимости должны быть установлены на целевой машине; на минимальной системе без GTK4 используйте RPM, DEB или Flatpak.
+
+Для запуска непосредственно из дерева исходников:
+
+```sh
+cd python
+python3 -m camera_recorder
+```
+
+Из корня репозитория эквивалентная команда — `PYTHONPATH=python python3 -m camera_recorder`.
+
+### Запуск
+
+```sh
+python3 -m camera_recorder --version
+python3 -m camera_recorder --diagnostics
+python3 -m camera_recorder --list-devices
+python3 -m camera_recorder --verify-encoders
+python3 -m camera_recorder --self-test --test-source --seconds 3
+python3 -m camera_recorder --self-test --test-source --with-audio --seconds 3
+python3 -m camera_recorder --gui-selftest --seconds 3
+python3 -m camera_recorder --reset-config
+```
+
+Команда `--reset-config` явно перезаписывает пользовательскую конфигурацию. Остальные команды являются проверками или самопроверками; команды `--self-test` записывают тестовые файлы в указанный каталог вывода. `--debug` включает более подробный журнал.
+
+Если OpenCV или ONNX Runtime не установлены в систему, поместите необязательные зависимости размытия в `python/.blur-deps` (например, командой `python3 -m pip install --target python/.blur-deps numpy opencv-python-headless onnxruntime`) или укажите `CAMERA_RECORDER_VENDOR` на каталог с ними. Приложение проверяет наличие включённой модели и сообщает причину, если размытие нельзя включить.
+
+### Настройки и профили
+
+Окно настроек содержит параметры камеры, записи, звука, фокуса, размытия и приложения:
+
+- **Профили:**
+  - **Минимальный** — минимальное разрешение, поддерживаемое камерой, целевая частота 12 кадров/с и низкий битрейт; автоматический выбор кодека даёт H.264.
+  - **Стандарт** — ориентировочно 1280×720 при 25 кадрах/с и умеренный битрейт; автоматический выбор кодека даёт H.264.
+  - **Высокое качество** — до 1920×1080 при 30 кадрах/с и повышенный битрейт; автоматический выбор предпочитает H.265/HEVC, если доступен рабочий кодировщик.
+  - Фактические разрешение и частота кадров ограничены поддерживаемыми режимами камеры. Ручное изменение помечает выбранный профиль как изменённый; повторный выбор встроенного профиля возвращает его значения по умолчанию.
+- **Камера и режим:** выбор камеры, разрешение (включая проверенный ручной ввод ширины и высоты), частота кадров и формат входного потока. Смена камеры, профиля или режима во время записи запрещена.
+- **Видео:** видеокодек (`auto`, H.264, H.265/HEVC, VP9 или AV1), битрейт, контейнер (MP4, MKV или WebM) и предпочтительный кодировщик.
+- **Поддерживаемые сочетания вывода** (при наличии соответствующих кодировщиков, парсеров и муксеров GStreamer):
+  - MP4: видео H.264 или H.265/HEVC; звук AAC.
+  - MKV: видео H.264, H.265/HEVC, VP9 или AV1; звук AAC или Opus.
+  - WebM: видео VP9 или AV1; звук Opus.
+  - MJPEG поддерживается как формат входного потока камеры, а не как итоговый кодек. AV1, VP9 и Opus зависят от установленных плагинов GStreamer и могут быть недоступны; несовместимые сочетания отклоняются или заменяются совместимым вариантом с предупреждением.
+- **Звук:** включение и отключение записи, выбор микрофона, усиление до 200 %, выбор AAC или Opus и аудиобитрейт.
+- **Фокус:** автофокус и ручной абсолютный фокус для камер с элементами управления V4L2.
+- **Размытие фона:** включение/отключение, сила, мягкость границы и режим качества маски. Доступность зависит от NumPy и OpenCV DNN или ONNX Runtime вместе с включённой моделью; при недоступности компонентов сохранённая настройка не сбрасывается.
+- **Информация о потоке:** переключатель «Показывать информацию о потоке» управляет существующим встроенным блоком в правом верхнем углу главного окна. Изменение применяется сразу в предпросмотре и записи и сохраняется.
+- **Вывод и сведения:** папка сохранения, предпочтительный кодировщик и раздел «О приложении» с версией приложения и ссылкой на проект.
+
+Настройки хранятся в `$XDG_CONFIG_HOME/camera-recorder/config.json` (обычно `~/.config/camera-recorder/config.json`). Схема имеет версию 2, запись выполняется атомарно через временный файл, а профили и параметры фокуса каждой камеры привязаны к её устойчивому ID. Явный способ сброса — `--reset-config`.
+
+### Сборка из исходников и пакеты
+
+RPM, DEB и AppImage:
+
+```sh
+./python/scripts/build-all.sh
+```
+
+Скрипту нужны `rpmbuild`, `dpkg-deb`, Python 3 и исполняемый `appimagetool` (путь по умолчанию — `build/appimage-tools/appimagetool-x86_64.AppImage`; можно задать `APPIMAGETOOL`). Скрипт не устанавливает пакеты в систему. Артефакты создаются в `dist/` с именами на основе `<version>`, например `camera-recorder-<version>-<release>.x86_64.rpm`, `camera-recorder_<version>_amd64.deb` и `camera-recorder-<version>-x86_64.AppImage`.
+
+DEB и AppImage включают необязательный каталог vendor только при наличии `python/.blur-deps`. AppImage использует системный стек Python/GTK/GStreamer и требует соответствующих зависимостей на целевой системе, как описано в разделе [Установка](#установка).
+
+Flatpak:
+
+```sh
+./python/scripts/build-flatpak.sh
+```
+
+Скрипту нужны `flatpak` и runtime `org.gnome.Platform//48`; результат — `dist/camera-recorder-0.3.0.flatpak`. Sandbox Flatpak использует Wayland с резервным X11, сокет PulseAudio для микрофона, `--device=all` для V4L2 `/dev/video*` (отдельного V4L2-разрешения Flatpak нет) и `--filesystem=xdg-videos`. Camera Portal не используется GStreamer `v4l2src`; без `--device=all` или рабочего портала камера недоступна, и приложение сообщает об ошибке, а не завершается аварийно.
+
+### Тестирование
+
+```sh
+python3 -m compileall -q python/camera_recorder python/tests
+python3 -m pytest -q
+CAMERA_RECORDER_HW=1 python3 -m pytest -q -m hardware
+```
+
+Базовый набор включает unit-тесты определения зависимостей, классификации GDK backend (X11/Wayland/XWayland), деградации диагностики без GStreamer, миграции конфигурации и выбора аудиоисточников, а также интеграционные и GUI-тесты. Аппаратные тесты пропускаются, если не задан `CAMERA_RECORDER_HW=1`; GUI-тесты пропускаются при отсутствии графической сессии. Если `pytest` не установлен в систему, доступен локальный вариант:
+
+```sh
+PYTHONPATH=python/.test-deps python3 -m pytest -q
+```
+
+CI выполняет проверку синтаксиса, проверку структуры репозитория, `pytest` и headless GUI-сеанс на Ubuntu с GTK4, GStreamer и pytest. Недоступное оборудование отмечается как пропущенное и никогда не заменяется синтетическим успехом.
+
+### Ограничения
+
+- Версия 0.3.0 не является окончательным релизом; GitHub Release и бинарные артефакты не опубликованы.
+- Нативные Xorg (без XWayland), KDE Plasma, XFCE4 и ALT Education 11.2 не проверялись в доступной тестовой среде. Совместимость учитывается в коде и метаданных пакетов, но остаётся непроверенной до испытаний на целевых машинах.
+- Визуальная проверка размытия фона с человеком в кадре не проводилась.
+- Фактическое перетаскивание минималистичного окна мышью в GNOME Wayland не автоматизировано; модульные тесты проверяют предикат и вызов `Gdk.Toplevel.begin_move`. Ручное изменение размера окна во всех адаптивных диапазонах и состояние `tiny` не проверялись мышью; внешние углы окна зависят от композитора.
+- 4:3 и смена соотношения сторон реальных камер проверялись только модульными тестами в среде подготовки; доступный поток камеры — 16:9.
+- Требуют проверки на целевом оборудовании: общая совместимость камер, длительные записи, переподключение USB, отключение микрофона и синхронизация A/V.
+- RPM рассчитывает на системные NumPy и OpenCV для размытия; при их отсутствии размытие недоступно. DEB/AppImage/Flatpak включают необязательные vendor-зависимости только в том случае, если они присутствуют при сборке.
+- AppImage зависит от системных GTK4/GStreamer/PyGObject typelib и не является полностью автономным. Flatpak использует широкое `--device=all`, так как путь Camera Portal недоступен для GStreamer `v4l2src`.
+
+### Лицензия и сторонние компоненты
+
+Собственный исходный код Camera Recorder распространяется под **GNU GPL v3.0 only** (SPDX: `GPL-3.0-only`). Полный официальный текст лицензии находится в [LICENSE](LICENSE). Автор проекта: Vladimir Kalyuzhin.
+
+Включённая модель MediaPipe Selfie Segmentation распространяется под собственной лицензией Apache-2.0; см. [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt). Сторонние библиотеки, инструменты, модели и необязательные Python-пакеты перечислены с источниками, версиями, лицензиями и примечаниями о поставке в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Системные библиотеки, такие как GTK, GStreamer и PyGObject, не входят в исходный репозиторий или RPM; необязательные Python-колёса, включаемые в DEB/AppImage/Flatpak, сохраняют собственные лицензии. Уведомления обобщают метаданные и не заменяют полные тексты лицензий upstream; метаданные лицензий и исходные URL следует перепроверять при обновлении зависимостей или версии модели.
+
+### Обратная связь и сообщения об ошибках
+
+Для сообщений об ошибках и предложений используйте трекер задач GitHub: <https://github.com/otetswoo/camera_recorder/issues>. Не сообщайте об уязвимостях в публичных issues; следуйте [SECURITY.md](SECURITY.md) и используйте приватное сообщение об уязвимостях GitHub или связь с владельцем репозитория через его профиль GitHub.
+
+Документация и материалы для разработки:
+
+- [python/README.md](python/README.md) — заметки разработчика
+- [python/docs/architecture-python.md](python/docs/architecture-python.md) — архитектура
+- [python/docs/report-0.2.4.md](python/docs/report-0.2.4.md) — отчёт о проверке 0.2.4
+- [python/docs/report-0.2.3.md](python/docs/report-0.2.3.md) — отчёт 0.2.3
+- [CHANGELOG.md](CHANGELOG.md) — история версий
+- [CONTRIBUTING.md](CONTRIBUTING.md) — правила разработки
+- [SECURITY.md](SECURITY.md) — сообщение об уязвимостях
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — уведомления о сторонних компонентах

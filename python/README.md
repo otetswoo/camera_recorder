@@ -4,7 +4,7 @@
 PulseAudio/PipeWire/ALSA. Проверенная среда — ALT Workstation 11.2, GNOME 48, Wayland,
 x86_64; приложение использует стандартные GTK4/GDK API и рассчитано на GNOME, KDE Plasma
 и XFCE4 в X11 и Wayland. Полное описание, установка, сборка и ограничения — в корневом
-[README.ru.md](../README.ru.md) и [README.md](../README.md).
+[README.md](../README.md) (английский и русский разделы).
 
 ## Структура
 
@@ -76,7 +76,7 @@ PYTHONPATH=python/.test-deps python3 -m pytest -q
 
 ## Документация и лицензия
 
-- [../README.ru.md](../README.ru.md), [../README.md](../README.md)
+- [../README.md](../README.md) — единый README (English / Русский)
 - [docs/architecture-python.md](docs/architecture-python.md)
 - [docs/report-0.2.4.md](docs/report-0.2.4.md)
 - [../CHANGELOG.md](../CHANGELOG.md)

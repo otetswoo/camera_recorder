@@ -161,7 +161,7 @@ def test_legacy_id_absent_from_active_configuration():
         ROOT / "python/scripts/build-all.sh",
         ROOT / "python/packaging/rpm/camera-recorder.spec",
     }
-    roots = ["README.md", "README.ru.md", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md",
+    roots = ["README.md", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md",
              "pyproject.toml", ".github", "python"]
     for entry in roots:
         path = ROOT / entry

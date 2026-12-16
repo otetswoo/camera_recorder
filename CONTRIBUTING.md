@@ -6,7 +6,7 @@ OpenCV/ONNX Runtime.
 
 ## Development setup
 
-Install the system dependencies listed in [README.md](README.md#installation-on-alt-linux),
+Install the system dependencies listed in [README.md](README.md#installation),
 then run the application and tests from the repository root:
 
 ```sh
