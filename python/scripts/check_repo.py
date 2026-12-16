@@ -21,6 +21,7 @@ PROJECT_URL = "https://github.com/otetswoo/camera_recorder"
 
 REQUIRED_FILES = (
     "README.md",
+    "install.sh",
     "LICENSE",
     "CHANGELOG.md",
     "CONTRIBUTING.md",

@@ -70,6 +70,38 @@ Version **0.3.0** is published in [GitHub Releases](https://github.com/otetswoo/
 
 No remote package repository is provided; you can also build the packages from the source tree as described in [Building from source and packages](#building-from-source-and-packages).
 
+#### Installing and updating from GitHub Releases (ALT Linux)
+
+On ALT Linux, `install.sh` from the `main` branch downloads the RPM from the latest published GitHub Release, checks it and installs it with EPM. The installer is a standalone script; it is not part of the official EPM Play catalog and does not require it.
+
+Install or update:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/install.sh | bash
+```
+
+Running the same command again updates an installed older version to the latest published release. If the installed version is already current, the script makes no changes; if the installed version is newer than the latest release, the script does not downgrade automatically and asks for explicit confirmation (or requires `--allow-downgrade` in non-interactive use).
+
+Requirements: ALT Linux; architecture `x86_64` or `aarch64` with a matching RPM published in the release (release 0.3.0 publishes an `x86_64` RPM only); utilities `curl`, `python3`, `sha256sum`, `mktemp`, `rpm` and `epm`. Installing requires administrator rights via `sudo` or a root session.
+
+The script downloads the package to a temporary directory, verifies the HTTP status and file size, and checks the SHA-256 checksum when the release publishes one. If no checksum is available, it warns that the package integrity was not verified cryptographically. The package is installed with `epm install /path/to/package.rpm`.
+
+Additional modes:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/install.sh | bash -s -- --version
+curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/install.sh | bash -s -- --check
+curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/install.sh | bash -s -- --help
+```
+
+`--version` prints the latest available version, `--check` verifies the system, the selected package and its availability without installing, and `--help` shows usage.
+
+To download an RPM manually, open the [latest release page](https://github.com/otetswoo/camera_recorder/releases/latest), download the `.rpm` file for your architecture and install it with administrator rights:
+
+```sh
+sudo epm install ./camera-recorder-<version>-alt<release>.<arch>.rpm
+```
+
 On ALT Linux, install the system dependencies as administrator. Use `sudo` if it is configured, or run the same package-manager command as root (for example after `su -`):
 
 ```sh
@@ -279,6 +311,38 @@ Camera Recorder — приложение для Linux для предпросм�
 - [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/0.3.0/camera-recorder-0.3.0-x86_64.AppImage)
 
 Удалённый репозиторий пакетов не предоставляется; пакеты также можно собрать из исходников, как описано в разделе [Сборка из исходников и пакеты](#сборка-из-исходников-и-пакеты).
+
+#### Установка и обновление из GitHub Releases (ALT Linux)
+
+В ALT Linux скрипт `install.sh` из ветки `main` скачивает RPM из последнего опубликованного GitHub Release, проверяет его и устанавливает через EPM. Установщик — отдельный скрипт; он не входит в официальный каталог EPM Play и не требует его.
+
+Установка или обновление:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/install.sh | bash
+```
+
+Повторный запуск той же команды обновляет установленную старую версию до последнего опубликованного релиза. Если установленная версия уже актуальна, скрипт ничего не меняет; если установленная версия новее доступного релиза, автоматическое понижение версии не выполняется — скрипт запрашивает явное подтверждение (для неинтерактивного запуска требуется `--allow-downgrade`).
+
+Требования: ALT Linux; архитектура `x86_64` или `aarch64` при наличии соответствующего RPM в релизе (в релизе 0.3.0 опубликован только RPM для `x86_64`); утилиты `curl`, `python3`, `sha256sum`, `mktemp`, `rpm` и `epm`. Для установки нужны права администратора через `sudo` или сеанс root.
+
+Скрипт скачивает пакет во временный каталог, проверяет HTTP-статус и размер файла, а также SHA-256, если релиз публикует контрольную сумму. Если контрольная сумма отсутствует, скрипт предупреждает, что целостность пакета криптографически не проверялась. Установка выполняется командой `epm install /путь/к/пакету.rpm`.
+
+Дополнительные режимы:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/install.sh | bash -s -- --version
+curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/install.sh | bash -s -- --check
+curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/install.sh | bash -s -- --help
+```
+
+`--version` показывает последнюю доступную версию, `--check` проверяет систему, выбранный пакет и его доступность без установки, `--help` показывает справку.
+
+Чтобы скачать RPM вручную, откройте [страницу последнего релиза](https://github.com/otetswoo/camera_recorder/releases/latest), скачайте `.rpm` для своей архитектуры и установите его с правами администратора:
+
+```sh
+sudo epm install ./camera-recorder-<версия>-alt<выпуск>.<архитектура>.rpm
+```
 
 В ALT Linux установите системные зависимости с правами администратора. Используйте `sudo`, если он настроен, или выполните ту же команду пакетного менеджера от root (например, после `su -`):
 
