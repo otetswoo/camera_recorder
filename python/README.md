@@ -10,7 +10,7 @@
 ```text
 camera_recorder/        исходный код
 tests/                  unit, integration, hardware, gui
-docs/                   архитектура и исторические отчёты
+docs/                   архитектура и отчёты о проверках
 models/                 включённая модель размытия
 data/                   desktop-файл и иконка
 packaging/              RPM spec, DEB control, Flatpak manifest, launcher
