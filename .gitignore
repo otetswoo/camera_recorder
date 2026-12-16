@@ -21,9 +21,7 @@ python/research/blur/.venv/
 # Build and packaging artifacts
 /build/
 /dist/
-/build-logs/*
-!/build-logs/github-preparation/
-!/build-logs/github-preparation/**
+build-logs/
 *.tar.gz
 *.deb
 *.rpm

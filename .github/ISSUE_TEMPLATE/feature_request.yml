@@ -1,34 +1,36 @@
-name: Feature request
-description: Suggest a new capability or improvement for Camera Recorder
+name: "Предложение улучшения / Feature request"
+description: "Предложить новую возможность или улучшение для Camera Recorder / Suggest a new capability or improvement for Camera Recorder"
 title: "[Feature]: "
 body:
   - type: markdown
     attributes:
       value: |
+        Сначала опишите практическую проблему. Не указывайте секреты, персональные данные, реальные записи и локальные пути, специфичные для вашей машины.
+
         Describe the practical problem first. Do not include secrets, personal data, real recordings or machine-specific paths.
   - type: textarea
     id: problem
     attributes:
-      label: Problem or use case
-      description: What are you trying to do, and what is missing or inconvenient?
+      label: "Проблема или сценарий использования / Problem or use case"
+      description: "Что вы пытаетесь сделать и чего не хватает или что неудобно? / What are you trying to do, and what is missing or inconvenient?"
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed solution
-      description: Describe the desired behavior and any alternatives you considered.
+      label: "Предлагаемое решение / Proposed solution"
+      description: "Опишите желаемое поведение и рассмотренные альтернативы. / Describe the desired behavior and any alternatives you considered."
     validations:
       required: true
   - type: input
     id: environment
     attributes:
-      label: Environment (optional)
-      description: Distribution, desktop, session type, camera type — only anonymized details
+      label: "Окружение (необязательно) / Environment (optional)"
+      description: "Дистрибутив, рабочий стол, тип сессии, тип камеры — только анонимные сведения / Distribution, desktop, session type, camera type — only anonymized details"
   - type: checkboxes
     id: checks
     attributes:
-      label: Checks
+      label: "Проверки / Checks"
       options:
-        - label: This request does not contain secrets or personal data.
+        - label: "В этом запросе нет секретов и персональных данных. / This request does not contain secrets or personal data."
           required: true

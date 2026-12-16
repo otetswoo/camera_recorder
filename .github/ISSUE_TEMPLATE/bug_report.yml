@@ -1,50 +1,56 @@
-name: Bug report
-description: Report a reproducible problem with Camera Recorder
+name: "Сообщение об ошибке / Bug report"
+description: "Сообщить о воспроизводимой проблеме в Camera Recorder / Report a reproducible problem with Camera Recorder"
 title: "[Bug]: "
 body:
   - type: markdown
     attributes:
       value: |
-        Do not include secrets, personal recordings, private logs, local user names, serial numbers or device paths. Use synthetic or redacted material. Security issues must follow SECURITY.md instead of public issues.
+        Не указывайте секреты, личные записи, приватные логи, локальные имена пользователей, локальные пути, серийные номера устройств и персональные данные. Используйте синтетический или отредактированный материал. Вопросы безопасности следует сообщать по правилам SECURITY.md, а не в публичных issues.
+
+        Do not include secrets, personal recordings, private logs, local user names, local paths, serial numbers or device paths. Use synthetic or redacted material. Security issues must follow SECURITY.md instead of public issues.
   - type: input
     id: version
     attributes:
-      label: Camera Recorder version
-      description: Output of `python3 -m camera_recorder --version` or package version
+      label: "Версия Camera Recorder / Camera Recorder version"
+      description: "Вывод `python3 -m camera_recorder --version` или версия пакета / Output of `python3 -m camera_recorder --version` or package version"
     validations:
       required: true
   - type: input
     id: environment
     attributes:
-      label: Environment
-      description: Distribution, desktop, session type (Wayland/X11), Python, GTK and GStreamer versions (anonymized)
+      label: "Окружение / Environment"
+      description: "Дистрибутив, рабочий стол, тип сессии (Wayland/X11), версии Python, GTK и GStreamer (анонимно) / Distribution, desktop, session type (Wayland/X11), Python, GTK and GStreamer versions (anonymized)"
     validations:
       required: true
   - type: dropdown
     id: installation
     attributes:
-      label: Installation method
+      label: "Способ установки / Installation method"
       options:
-        - Running from source
-        - RPM package
-        - DEB package
+        - "Запуск из исходников / Running from source"
+        - "RPM-пакет / RPM package"
+        - "DEB-пакет / DEB package"
         - AppImage
         - Flatpak
-        - Other
+        - "Другое / Other"
     validations:
       required: true
   - type: textarea
     id: description
     attributes:
-      label: Problem description
-      description: What happened and what did you expect?
+      label: "Описание проблемы / Problem description"
+      description: "Что произошло и что вы ожидали? / What happened and what did you expect?"
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
+      label: "Шаги воспроизведения / Steps to reproduce"
       placeholder: |
+        1. Запустите приложение с...
+        2. Выберите...
+        3. Обратите внимание на...
+        ---
         1. Start the application with ...
         2. Select ...
         3. Observe ...
@@ -53,15 +59,15 @@ body:
   - type: textarea
     id: diagnostics
     attributes:
-      label: Diagnostics (redacted)
-      description: Output of `--diagnostics` or `--list-devices` with personal data and device serials removed
+      label: "Диагностика (отредактированная) / Diagnostics (redacted)"
+      description: "Вывод `--diagnostics` или `--list-devices` с удалёнными персональными данными и серийными номерами устройств / Output of `--diagnostics` or `--list-devices` with personal data and device serials removed"
       render: text
   - type: checkboxes
     id: checks
     attributes:
-      label: Checks
+      label: "Проверки / Checks"
       options:
-        - label: I searched existing issues and did not find a duplicate.
+        - label: "Я проверил(а) существующие issues и не нашёл(нашла) дубликатов. / I searched existing issues and did not find a duplicate."
           required: true
-        - label: I removed personal data, secrets, local paths and device serial numbers from this report.
+        - label: "Я удалил(а) персональные данные, секреты, локальные пути и серийные номера устройств из этого отчёта. / I removed personal data, secrets, local paths and device serial numbers from this report."
           required: true

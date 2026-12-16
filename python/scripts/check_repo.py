@@ -22,6 +22,7 @@ PROJECT_URL = "https://github.com/otetswoo/camera_recorder"
 REQUIRED_FILES = (
     "README.md",
     "install.sh",
+    ".gitattributes",
     "LICENSE",
     "CHANGELOG.md",
     "CONTRIBUTING.md",
@@ -51,7 +52,7 @@ GITIGNORE_PATTERNS = (
     ".gigatool/",
     "/build/",
     "/dist/",
-    "/build-logs/*",
+    "build-logs/",
 )
 
 
@@ -257,6 +258,63 @@ def check_app_integration(errors: list[str]) -> None:
                 errors.append(f"старый Application ID в активном файле: {path.relative_to(ROOT)}")
 
 
+
+def check_readme(errors: list[str]) -> None:
+    path = ROOT / "README.md"
+    if not path.is_file():
+        return
+    text = path.read_text(encoding="utf-8")
+    ru = text.find("## Русская версия")
+    en = text.find("## English version")
+    if ru == -1 or en == -1:
+        errors.append("README.md: нужны разделы «## Русская версия» и «## English version»")
+        return
+    if ru > en:
+        errors.append("README.md: русская версия должна идти перед английской")
+    expected_ru = [
+        "### 1. Название проекта",
+        "### 2. Краткое описание",
+        "### 3. Основные возможности",
+        "### 4. Скриншоты и примеры работы",
+        "### 5. Требования и поддерживаемые платформы",
+        "### 6. Установка",
+        "### 7. Запуск и использование",
+        "### 8. Сборка из исходников",
+        "### 9. Настройки и конфигурация",
+        "### 10. Известные ограничения",
+        "### 11. Устранение распространённых проблем",
+        "### 12. Участие в разработке",
+        "### 13. Лицензия",
+        "### 14. Ссылки на Issues и Releases",
+    ]
+    expected_en = [
+        "### 1. Project name",
+        "### 2. Short description",
+        "### 3. Key features",
+        "### 4. Screenshots and usage examples",
+        "### 5. Requirements and supported platforms",
+        "### 6. Installation",
+        "### 7. Running and usage",
+        "### 8. Building from source",
+        "### 9. Settings and configuration",
+        "### 10. Known limitations",
+        "### 11. Troubleshooting",
+        "### 12. Contributing",
+        "### 13. License",
+        "### 14. Issues and Releases links",
+    ]
+    for heading in expected_ru + expected_en:
+        if heading not in text:
+            errors.append(f"README.md: отсутствует раздел {heading!r}")
+    ru_text = text[ru:en]
+    en_text = text[en:]
+    for heading in expected_ru:
+        if heading not in ru_text:
+            errors.append(f"README.md: русский раздел не содержит {heading!r}")
+    for heading in expected_en:
+        if heading not in en_text:
+            errors.append(f"README.md: английский раздел не содержит {heading!r}")
+
 def main() -> int:
     errors: list[str] = []
     for relative in REQUIRED_FILES:
@@ -273,6 +331,7 @@ def main() -> int:
     check_python_syntax(errors)
     check_private_paths(errors)
     check_app_integration(errors)
+    check_readme(errors)
     if errors:
         print("Проверка репозитория не пройдена:", file=sys.stderr)
         for error in errors:

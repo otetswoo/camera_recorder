@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.onnx binary
+*.AppImage binary
+*.flatpak binary
+*.rpm binary
+*.deb binary
