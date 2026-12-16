@@ -15,6 +15,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gst", "1.0")
 from gi.repository import GLib, Gst, Gtk  # noqa: E402
 
+from ..compat import display_backend
 from ..config import Config
 from ..utils.paths import ensure_dir, log_dir
 from .main_window import MainWindow
@@ -40,15 +41,19 @@ def run_gui_selftest(arguments) -> int:
     result: dict = {
         "started": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "output_dir": str(output_dir),
+        "backend": display_backend(),
+        "gtk": f"{Gtk.get_major_version()}.{Gtk.get_minor_version()}.{Gtk.get_micro_version()}",
+        "gstreamer": ".".join(str(part) for part in Gst.version()),
         "checks": {},
         "files": [],
     }
+    use_audio = bool(getattr(arguments, "with_audio", False))
     app = Gtk.Application(application_id="org.camera_recorder.GuiSelftest")
 
     def on_activate(application: Gtk.Application) -> None:
         config = Config()
         config.output_dir = str(output_dir)
-        config.audio_enabled = False
+        config.audio_enabled = use_audio
         config.minimal_mode = False
         window = MainWindow(application, config)
         window.present()
@@ -57,9 +62,42 @@ def run_gui_selftest(arguments) -> int:
         def step_preview():
             result["checks"]["camera"] = window.camera.name if window.camera else None
             result["checks"]["preview"] = type(window.preview).__name__ if window.preview else None
+            result["checks"]["window_mapped"] = bool(window.get_mapped())
+            result["checks"]["window_realized"] = bool(window.get_realized())
             if window.preview is None:
                 finish(False, "предпросмотр не запустился")
                 return False
+            try:
+                window.fullscreen()
+            except Exception as error:  # noqa: BLE001
+                result["checks"]["fullscreen_error"] = str(error)
+            GLib.timeout_add(500, step_fullscreen)
+            return False
+
+        def step_fullscreen():
+            try:
+                result["checks"]["fullscreen"] = bool(window.is_fullscreen())
+                window.unfullscreen()
+            except Exception as error:  # noqa: BLE001
+                result["checks"]["fullscreen_error"] = str(error)
+                result["checks"]["fullscreen"] = False
+            GLib.timeout_add(400, step_decorated)
+            return False
+
+        def step_decorated():
+            try:
+                window.set_decorated(False)
+                result["checks"]["undecorated_call"] = True
+                window.set_decorated(True)
+                window.minimize()
+                result["checks"]["minimize_call"] = True
+            except Exception as error:  # noqa: BLE001
+                result["checks"]["window_control_error"] = str(error)
+            GLib.timeout_add(300, step_restore)
+            return False
+
+        def step_restore():
+            window.present()
             window.set_minimal(True)
             GLib.timeout_add(500, step_minimal)
             return False
@@ -122,12 +160,31 @@ def run_gui_selftest(arguments) -> int:
                 finish(False, "минималистичный режим или адаптивность работают неверно")
                 return False
             window.toggle_recording()
-            GLib.timeout_add_seconds(seconds, step_stop)
+            wait_deadline = time.monotonic() + 20.0
+
+            def step_wait_recording():
+                if window.recording:
+                    GLib.timeout_add_seconds(seconds, step_stop)
+                    return False
+                if time.monotonic() >= wait_deadline:
+                    result["checks"]["recording_start_error"] = "запись не началась за 20 секунд"
+                    finish(False, "запись не началась за 20 секунд")
+                    return False
+                GLib.timeout_add(200, step_wait_recording)
+                return False
+
+            GLib.timeout_add(200, step_wait_recording)
             return False
 
         def step_stop():
             result["checks"]["recording_started"] = window.recording
+            result["checks"]["recording_preview"] = bool(
+                window.recorder is not None and window.recorder.paintable() is not None
+            )
             if window.recorder is not None:
+                result["checks"]["audio_active"] = bool(window.recorder.audio_active)
+                if window.recorder.audio_error:
+                    result["checks"]["audio_error"] = window.recorder.audio_error
                 window.toggle_recording()
             GLib.timeout_add_seconds(4, step_finish_recording)
             return False
@@ -169,7 +226,10 @@ def run_gui_selftest(arguments) -> int:
             finish(
                 valid
                 and result["checks"]["settings"]
-                and result["checks"].get("minimal_ok", False),
+                and result["checks"].get("minimal_ok", False)
+                and result["checks"].get("window_mapped", False)
+                and result["checks"].get("recording_preview", False)
+                and (not use_audio or result["checks"].get("audio_active", False)),
                 "проверка завершена",
             )
             return False

@@ -1,4 +1,4 @@
-"""Обнаружение микрофонов через PulseAudio/PipeWire."""
+"""Обнаружение микрофонов через PulseAudio/PipeWire/ALSA."""
 
 from __future__ import annotations
 
@@ -156,6 +156,7 @@ def _fallback_devices(cameras: list[CameraDevice]) -> list[AudioDevice]:
         from gi.repository import Gst
     except (ImportError, ValueError):
         return []
+    monitor = None
     try:
         if not Gst.is_initialized():
             Gst.init(None)
@@ -164,32 +165,91 @@ def _fallback_devices(cameras: list[CameraDevice]) -> list[AudioDevice]:
         monitor.start()
         result: list[AudioDevice] = []
         default = _default_source()
+        used: set[str] = set()
         for device in monitor.get_devices():
             properties = device.get_properties()
             api = str(properties.get_string("device.api") or "").lower() if properties else ""
-            if api not in ("pulse", "pipewire", ""):
+            if api not in ("pulse", "pipewire", "alsa", ""):
+                log.debug("аудиоустройство с неподдерживаемым API пропущено: %s", api)
+                continue
+            display = device.get_display_name() or "Микрофон"
+            if api == "alsa":
+                card = ""
+                number = ""
+                if properties:
+                    card = str(properties.get_string("alsa.card") or "")
+                    number = str(properties.get_string("alsa.device") or "")
+                if card and number:
+                    hardware = f"plughw:{card},{number}"
+                else:
+                    # Без номера карты/устройства alsasrc не сможет открыть
+                    # конкретный источник; оставляем запись только с явным device.
+                    candidates = []
+                    if properties:
+                        for key in ("api.alsa.path", "device.name", "node.name"):
+                            value = properties.get_string(key)
+                            if value:
+                                candidates.append(str(value))
+                                break
+                    hardware = candidates[0] if candidates else ""
+                if not hardware:
+                    log.debug("ALSA-устройство без пригодного идентификатора: %s", display)
+                    continue
+                value = hardware
+                device_id = f"alsa:{hardware}"
+                key = device_id
+                if key in used:
+                    continue
+                used.add(key)
+                result.append(
+                    AudioDevice(
+                        id=device_id,
+                        name=display,
+                        device=value,
+                        is_default=bool(not result and not default),
+                        api="alsa",
+                    )
+                )
                 continue
             name = None
             if properties:
-                for key in ("pulse.name", "node.name", "device.name"):
-                    value = properties.get_string(key)
+                for key_name in ("pulse.name", "node.name", "device.name"):
+                    value = properties.get_string(key_name)
                     if value:
                         name = value
                         break
-            display = device.get_display_name() or name or "Микрофон"
             value = name or display
-            result.append(AudioDevice(id=f"pulse:{value}", name=display, device=value, is_default=value == default))
-        monitor.stop()
+            device_id = f"pulse:{value}"
+            if device_id in used:
+                continue
+            used.add(device_id)
+            result.append(
+                AudioDevice(
+                    id=device_id,
+                    name=display,
+                    device=value,
+                    is_default=value == default,
+                    api="pulse",
+                )
+            )
         return result
     except Exception as error:  # noqa: BLE001
         log.warning("резервное обнаружение аудио не удалось: %s", error)
         return []
+    finally:
+        if monitor is not None:
+            try:
+                monitor.stop()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def probe_audio(device: AudioDevice, timeout: float = 1.0) -> tuple[bool, str]:
     """Проверяет, что источник переходит в PLAYING."""
-    if device.api != "pulse":
-        return False, "поддерживается только pulsesrc"
+    try:
+        factory = device.source_factory
+    except ValueError as error:
+        return False, str(error)
     try:
         import gi
 
@@ -200,11 +260,14 @@ def probe_audio(device: AudioDevice, timeout: float = 1.0) -> tuple[bool, str]:
     if not Gst.is_initialized():
         Gst.init(None)
     pipeline = Gst.Pipeline.new("audio-probe")
-    source = Gst.ElementFactory.make("pulsesrc", None)
+    source = Gst.ElementFactory.make(factory, None)
     sink = Gst.ElementFactory.make("fakesink", None)
     if source is None or sink is None:
-        return False, "pulsesrc или fakesink недоступен"
+        missing = source is None and factory or "fakesink"
+        return False, f"элемент {missing} недоступен в GStreamer"
     if device.device:
+        if source.find_property("device") is None:
+            return False, f"источник {factory} не поддерживает выбор устройства"
         source.set_property("device", device.device)
     source.set_property("do-timestamp", True)
     sink.set_property("sync", False)

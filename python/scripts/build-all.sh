@@ -3,7 +3,7 @@ set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PROJECT=$(dirname "$ROOT")
-VERSION=0.2.4
+VERSION=0.2.5
 BUILD="$PROJECT/build/python-$VERSION"
 DIST="$PROJECT/dist"
 SRC="$BUILD/src/camera-recorder-$VERSION"
@@ -14,7 +14,8 @@ mkdir -p "$SRC" "$BUILD/rpmbuild" "$BUILD/rpm-src" "$DIST"
 find "$ROOT" -type d \( -name __pycache__ -o -name .pytest_cache \) -prune -exec rm -rf {} + 2>/dev/null || true
 cp -a "$ROOT/camera_recorder" "$ROOT/models" "$ROOT/data" "$ROOT/packaging" \
       "$ROOT/docs" "$ROOT/README.md" "$ROOT/requirements.txt" "$SRC/"
-cp -a "$PROJECT/pyproject.toml" "$PROJECT/LICENSE" "$PROJECT/THIRD_PARTY_NOTICES.md" "$SRC/"
+cp -a "$PROJECT/pyproject.toml" "$PROJECT/LICENSE" "$PROJECT/THIRD_PARTY_NOTICES.md" \
+      "$PROJECT/LICENSES" "$SRC/"
 find "$SRC" -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
 chmod 755 "$SRC/packaging/camera-recorder"
 
@@ -38,7 +39,8 @@ install -d "$DEBROOT/usr/share/camera-recorder" "$DEBROOT/usr/bin" \
            "$DEBROOT/DEBIAN"
 cp -a "$ROOT/camera_recorder" "$ROOT/models" "$ROOT/data" "$ROOT/docs" \
       "$ROOT/README.md" "$DEBROOT/usr/share/camera-recorder/"
-cp -a "$PROJECT/LICENSE" "$PROJECT/THIRD_PARTY_NOTICES.md" "$DEBROOT/usr/share/camera-recorder/"
+cp -a "$PROJECT/LICENSE" "$PROJECT/THIRD_PARTY_NOTICES.md" "$PROJECT/LICENSES" \
+      "$DEBROOT/usr/share/camera-recorder/"
 install -d "$DEBROOT/usr/share/camera-recorder/vendor"
 if [ -d "$ROOT/.blur-deps" ]; then
     cp -a "$ROOT/.blur-deps/numpy" "$ROOT/.blur-deps/numpy.libs" \
@@ -63,7 +65,8 @@ rm -rf "$APPDIR"
 install -d "$APPDIR/usr/share/camera-recorder" "$APPDIR/usr/bin"
 cp -a "$ROOT/camera_recorder" "$ROOT/models" "$ROOT/data" "$ROOT/docs" \
       "$ROOT/README.md" "$APPDIR/usr/share/camera-recorder/"
-cp -a "$PROJECT/LICENSE" "$PROJECT/THIRD_PARTY_NOTICES.md" "$APPDIR/usr/share/camera-recorder/"
+cp -a "$PROJECT/LICENSE" "$PROJECT/THIRD_PARTY_NOTICES.md" "$PROJECT/LICENSES" \
+      "$APPDIR/usr/share/camera-recorder/"
 install -d "$APPDIR/usr/share/camera-recorder/vendor"
 if [ -d "$ROOT/.blur-deps" ]; then
     cp -a "$ROOT/.blur-deps/numpy" "$ROOT/.blur-deps/numpy.libs" \

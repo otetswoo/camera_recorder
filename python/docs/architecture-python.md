@@ -1,4 +1,4 @@
-# Архитектура Camera Recorder (Python, 0.2.4)
+# Архитектура Camera Recorder (Python, 0.2.5)
 
 Документ описывает архитектуру приложения. Исходники приложения — в `python/`. Журналы и
 архивы локальных проверок (`build-logs/`) в публичный репозиторий не входят.
@@ -246,3 +246,26 @@ appsrc(BGR, PTS/DTS исходного буфера) → videoconvert → tee �
 - `ui/selftest.py` — проверки aspect ratio минималистичного окна, адаптивных
   состояний и предикатов перемещения;
 - версия 0.2.4; отчёт — `report-0.2.4.md`.
+
+## 14. Особенности версии 0.2.5
+
+- `compat.py` — проверка PyGObject, GI typelib `Gtk-4.0`/`Gdk-4.0`, `Gst-1.0`/`GstApp-1.0`
+  с подсказками пакетов для ALT Linux и Debian/Ubuntu; определение фактического GDK
+  backend (`wayland`, `x11`, `xwayland`) по типу `Gdk.Display`, без принудительного
+  `GDK_BACKEND`;
+- `diagnostics.py` — расширенная диагностика без обязательного GUI/GStreamer/NumPy:
+  система, графика, GDK backend, GStreamer, кодеки, камеры, аудиоподсистемы и устройства,
+  опциональное размытие; статусы OK/WARNING/ERROR/NOT AVAILABLE;
+- `audio/` — резервное обнаружение ALSA-устройств через `Gst.DeviceMonitor` и запись
+  через `alsasrc`; `AudioDevice.source_factory` выбирает `pulsesrc` или `alsasrc`;
+- `ui/settings_window.py` — fallback `Gtk.FileDialog` (GTK 4.10+) → `Gtk.FileChooserNative`
+  (GTK 4.0);
+- `ui/selftest.py` — проверки полноэкранного режима, декораций/минимизации, активного
+  предпросмотра во время записи и опционального звука (`--with-audio`), ожидание
+  фактического старта записи без гонки по времени;
+- пакеты: `libgst-plugins1.0-gir`, `gir1.2-gst-plugins-base-1.0`,
+  `gst-plugins-ugly1.0`/`gstreamer1.0-plugins-ugly`, `LICENSES/Apache-2.0.txt` внутри
+  RPM/DEB/AppImage/Flatpak; AppImage использует системный GTK/GStreamer и сообщает
+  об отсутствующих зависимостях;
+- версия 0.2.5; подробный отчёт — `build-logs/xfce-kde-gnome-compatibility-report.md`
+  (локальный артефакт проверки, не входит в Git).

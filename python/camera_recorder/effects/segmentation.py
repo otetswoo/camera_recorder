@@ -6,7 +6,10 @@ import logging
 import time
 from pathlib import Path
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:  # noqa: F401 - причина показывается в диагностике
+    np = None  # type: ignore[assignment]
 
 from .models import ModelError, model_path, verify_model
 
@@ -30,6 +33,8 @@ class PersonSegmenter:
     """Возвращает мягкую маску человека 256×256 (0..1)."""
 
     def __init__(self, path: Path | None = None, threads: int = 2) -> None:
+        if np is None:
+            raise SegmentationError("не установлен NumPy")
         self.model = verify_model(path)
         self.threads = threads
         self.backend = ""

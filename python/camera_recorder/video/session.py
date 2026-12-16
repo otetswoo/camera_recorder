@@ -13,7 +13,7 @@ import gi
 
 gi.require_version("Gst", "1.0")
 gi.require_version("GstApp", "1.0")
-from gi.repository import GLib, Gst  # noqa: E402
+from gi.repository import GLib, Gst, GstApp  # noqa: E402,F401
 
 try:
     gi.require_version("Gdk", "4.0")
@@ -78,6 +78,7 @@ class RecordingPipeline:
         self.worker: BackgroundBlurWorker | None = None
         self.audio: AudioBranch | None = None
         self.audio_active = False
+        self.audio_error: str | None = None
         self._stopping = False
         self._bus = None
         self._eos_event = threading.Event()
@@ -249,6 +250,7 @@ class RecordingPipeline:
                 log.warning("аудиоветка не создана, запись без звука: %s", error)
                 self.audio = None
                 self.audio_active = False
+                self.audio_error = str(error)
 
         self._setup_bus()
 
@@ -323,12 +325,30 @@ class RecordingPipeline:
             self.worker.start()
         result = self.pipeline.set_state(Gst.State.PLAYING)
         if result == Gst.StateChangeReturn.FAILURE:
-            self.stop()
-            raise RecordingPipelineError("не удалось запустить запись")
+            self.abort()
+            raise RecordingPipelineError("не удалось запустить запись: pipeline не перешёл в PLAYING")
         if result == Gst.StateChangeReturn.ASYNC:
             # Дожидаемся PLAYING до отправки EOS, иначе очень короткая запись
             # может потерять EOS во время preroll.
-            self.pipeline.get_state(5 * Gst.SECOND)
+            state_result, current, _pending = self.pipeline.get_state(5 * Gst.SECOND)
+            if state_result == Gst.StateChangeReturn.FAILURE or current != Gst.State.PLAYING:
+                with self._bus_lock:
+                    error_message = self._bus_error
+                self.abort()
+                raise RecordingPipelineError(
+                    error_message
+                    or f"не удалось перейти в PLAYING (состояние {current.value_nick})"
+                )
+        elif result != Gst.StateChangeReturn.SUCCESS:
+            with self._bus_lock:
+                error_message = self._bus_error
+            self.abort()
+            raise RecordingPipelineError(error_message or "pipeline не запустился")
+        with self._bus_lock:
+            error_message = self._bus_error
+        if error_message:
+            self.abort()
+            raise RecordingPipelineError(error_message)
         self._started = time.monotonic()
         log.info(
             "запись: %s, %s, %s, %d Кбит/с, звук=%s%s",
@@ -345,10 +365,14 @@ class RecordingPipeline:
             return self.final_path
         self._stopping = True
         self._eos_event.clear()
-        self.pipeline.send_event(Gst.Event.new_eos())
-        completed = self._eos_event.wait(timeout)
         with self._bus_lock:
-            error_message = self._bus_error
+            error_before_eos = self._bus_error
+        completed = False
+        if error_before_eos is None:
+            self.pipeline.send_event(Gst.Event.new_eos())
+            completed = self._eos_event.wait(timeout)
+        with self._bus_lock:
+            error_message = self._bus_error or error_before_eos
         self.pipeline.set_state(Gst.State.NULL)
         if self.worker is not None:
             self.worker.stop()
@@ -361,7 +385,9 @@ class RecordingPipeline:
             self.part_path.unlink(missing_ok=True)
             raise RecordingPipelineError(error_message or "файл записи пуст")
         if error_message:
-            raise RecordingPipelineError(error_message)
+            raise RecordingPipelineError(
+                f"{error_message}; незавершённый файл оставлен: {self.part_path}"
+            )
         self.part_path.replace(self.final_path)
         log.info("запись завершена: %s (%d байт)", self.final_path, size)
         return self.final_path

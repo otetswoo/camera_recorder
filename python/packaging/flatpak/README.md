@@ -1,26 +1,31 @@
 # Flatpak
 
-Артефакт: `dist/camera-recorder-0.2.4.flatpak` (собран, установлен пользователем,
-`flatpak run org.camera_recorder.CameraRecorder --version` → 0.2.4).
+Артефакт: `dist/camera-recorder-0.2.5.flatpak` (собран через
+`python/scripts/build-flatpak.sh`; установка в систему в этой задаче не
+выполнялась). Проверка выполнялась в каталоге сборки командой
+`flatpak build build/flatpak-0.2.5 ...`.
 
-Сборка: `python/scripts/build-flatpak.sh`. Используется org.gnome.Platform//48
-одновременно как SDK и runtime (чистый Python, компиляции нет), потому что
-org.gnome.Sdk//48 не удалось скачать из-за медленного зеркала. В bundle
-включены `numpy`, `cv2`, `onnxruntime` и `opencv_python_headless.libs` из
-`python/.blur-deps`.
+Сборка использует `org.gnome.Platform//48` одновременно как SDK и runtime:
+приложение полностью на Python и не компилируется. Runtime содержит
+PyGObject, GTK 4.18.6, GStreamer 1.24.12, GstApp-1.0,
+`gtk4paintablesink`, `vah265enc`, `vah264enc`, `openh264enc` и `avenc_aac`.
+В bundle при наличии `python/.blur-deps` включены `numpy`, `cv2`,
+`onnxruntime` и `opencv_python_headless.libs`.
 
-Разрешения:
+Разрешения (`finish-args`):
 - `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc`, `--device=dri`;
-- `--device=all` — доступ к `/dev/video*`; отдельного V4L2-разрешения Flatpak нет,
-  поэтому это широкое разрешение;
+- `--device=all` — доступ к `/dev/video*`; отдельного V4L2-разрешения Flatpak
+  нет, поэтому это широкое разрешение;
 - `--socket=pulseaudio`, `--filesystem=xdg-videos`, portal Desktop;
-- `--socket=session-bus` — нужен Gtk.Application/GDBus (без него GUI self-test
-  падал с ServiceUnknown);
+- `--socket=session-bus` — нужен `Gtk.Application`/GDBus;
 - `PYTHONPATH` включает `/app/share/camera-recorder/vendor`.
 
-Проверено: обе камеры и микрофоны, диагностика, GUI self-test (HEVC, настройки),
-фокус (auto off → 300 → auto on), размытие доступно (ONNX Runtime), запись
-3 с с blur и USB-звуком. Не проверены: сохранение в host-каталог `xdg-videos`,
-визуальный предпросмотр во время записи в Flatpak, синхронизация A/V, человек
-в кадре. `x265enc`/`x264enc` в runtime отсутствуют; доступны `vah265enc`/
-`vah264enc`.
+Проверено в `flatpak build`: `--version` → 0.2.5, `--diagnostics` (камера,
+микрофон, GstApp, HEVC/H.264/AAC, нативный Wayland), GUI self-test (`ok=true`,
+минималистичный режим, полноэкранный режим, запись HEVC, настройки). В runtime
+отсутствуют `x264enc`/`x265enc` (доступны VA-API и OpenH264), поэтому запись
+проверялась через `vah265enc`; звук в Flatpak GUI self-test не проверялся в
+этом запуске. Не проверены: реальный `flatpak run` после установки,
+сохранение в host-каталог `xdg-videos`, отключение камеры/микрофона во время
+записи, синхронизация A/V, человек в кадре при размытии. Camera Portal не
+используется GStreamer `v4l2src`; без `--device=all` камера недоступна.

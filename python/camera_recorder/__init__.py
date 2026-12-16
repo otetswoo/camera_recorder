@@ -1,5 +1,5 @@
-"""Camera Recorder 0.2.4 — приложение записи с веб-камеры."""
+"""Camera Recorder 0.2.5 — приложение записи с веб-камеры."""
 
-__version__ = "0.2.4"
+__version__ = "0.2.5"
 APP_NAME = "Camera Recorder"
 APP_ID = "org.camera_recorder.CameraRecorder"

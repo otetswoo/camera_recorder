@@ -17,7 +17,8 @@ except ImportError:  # noqa: F401 - причина показывается в �
 import gi
 
 gi.require_version("Gst", "1.0")
-from gi.repository import Gst  # noqa: E402
+gi.require_version("GstApp", "1.0")
+from gi.repository import Gst, GstApp  # noqa: E402,F401
 
 from .models import ModelError, model_path
 from .segmentation import PersonSegmenter, SegmentationError, TimedSegmenter, backend_diagnostics

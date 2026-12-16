@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from . import APP_NAME, __version__
+from .compat import DependencyError, require_gui_dependencies
 from .logging_setup import setup_logging
 from .utils.paths import ensure_vendor_path
 
@@ -21,6 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--gui-selftest", action="store_true", help="проверить окно и минималистичный режим")
     parser.add_argument("--seconds", type=int, default=5, help="длительность self-test, секунды")
     parser.add_argument("--test-source", action="store_true", help="использовать videotestsrc вместо камеры")
+    parser.add_argument("--with-audio", action="store_true", help="записывать звук в self-test и GUI-проверке")
     parser.add_argument("--output-dir", type=Path, default=None, help="каталог для self-test")
     parser.add_argument("--debug", action="store_true", help="подробный журнал")
     return parser
@@ -42,7 +44,19 @@ def main(argv: list[str] | None = None) -> int:
             seconds=max(1, arguments.seconds),
             test_source=arguments.test_source,
             output_dir=arguments.output_dir,
+            audio=arguments.with_audio,
         )
+
+    try:
+        require_gui_dependencies()
+    except DependencyError as error:
+        print("Camera Recorder не может запустить интерфейс.", file=sys.stderr)
+        print(str(error), file=sys.stderr)
+        print(
+            "Проверьте окружение без запуска GUI: python3 -m camera_recorder --diagnostics",
+            file=sys.stderr,
+        )
+        return 1
 
     import gi
 

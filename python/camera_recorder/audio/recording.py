@@ -52,12 +52,19 @@ def build_audio_branch(
     gain_percent: int,
     mux: Gst.Element,
 ) -> AudioBranch:
-    if device.api != "pulse":
-        raise RuntimeError("поддерживается только pulsesrc")
-    source = Gst.ElementFactory.make("pulsesrc", "audio-source")
+    try:
+        factory = device.source_factory
+    except ValueError as error:
+        raise RuntimeError(str(error)) from error
+    source = Gst.ElementFactory.make(factory, "audio-source")
     if source is None:
-        raise RuntimeError("pulsesrc недоступен")
+        raise RuntimeError(
+            f"Не найден GStreamer-элемент {factory} для аудиоисточника {device.api}; "
+            "установите gst-plugins-base1.0 (ALT) или gstreamer1.0-plugins-base (Debian/Ubuntu)"
+        )
     if device.device:
+        if source.find_property("device") is None:
+            raise RuntimeError(f"Источник {factory} не поддерживает выбор устройства")
         source.set_property("device", device.device)
     source.set_property("do-timestamp", True)
 
@@ -69,9 +76,20 @@ def build_audio_branch(
     encoder = _make_aac_encoder()
     parser = Gst.ElementFactory.make("aacparse", "audio-parser")
     queue = Gst.ElementFactory.make("queue", "audio-queue")
-    for element in (convert, resample, filter_, volume, level, parser, queue):
-        if element is None:
-            raise RuntimeError("не хватает элемента аудиоветки GStreamer")
+    named_elements = (
+        ("audioconvert", convert),
+        ("audioresample", resample),
+        ("capsfilter", filter_),
+        ("volume", volume),
+        ("level", level),
+        ("aacparse", parser),
+        ("queue", queue),
+    )
+    missing = [name for name, element in named_elements if element is None]
+    if missing:
+        raise RuntimeError(
+            "Не хватает элементов аудиоветки GStreamer: " + ", ".join(missing)
+        )
 
     filter_.set_property("caps", Gst.Caps.from_string("audio/x-raw,rate=48000,channels=2"))
     volume.set_property("volume", max(0, min(200, gain_percent)) / 100.0)

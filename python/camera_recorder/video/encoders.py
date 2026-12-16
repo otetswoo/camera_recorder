@@ -7,7 +7,10 @@ import threading
 import time
 from dataclasses import dataclass, replace
 
-from gi.repository import Gst
+import gi
+
+gi.require_version("Gst", "1.0")
+from gi.repository import Gst  # noqa: E402
 
 from .pipeline import PipelineError, ensure_gst, make
 

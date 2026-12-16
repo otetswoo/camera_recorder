@@ -8,7 +8,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from gi.repository import Gst
+import gi
+
+gi.require_version("Gst", "1.0")
+from gi.repository import Gst  # noqa: E402
 
 from ..audio.devices import AudioDevice
 from ..audio.recording import AudioBranch, build_audio_branch

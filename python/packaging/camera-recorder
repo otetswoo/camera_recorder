@@ -12,6 +12,11 @@ else
     APP="/usr/share/camera-recorder"
 fi
 
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "Camera Recorder: не найден python3. AppImage использует системные Python 3, PyGObject, GTK4 и GStreamer; установите зависимости (ALT Linux: python3 python3-module-pygobject3 libgtk4-gir libgstreamer1.0-gir libgst-plugins1.0-gir gst-plugin-gtk4; Debian/Ubuntu: python3 python3-gi gir1.2-gtk-4.0 gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 gstreamer1.0-gtk4)." >&2
+    exit 1
+fi
+
 export PYTHONPATH="$APP${PYTHONPATH:+:$PYTHONPATH}"
 export CAMERA_RECORDER_MODELS="$APP/models"
 exec python3 -m camera_recorder "$@"

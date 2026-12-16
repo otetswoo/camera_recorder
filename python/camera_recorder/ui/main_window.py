@@ -511,6 +511,8 @@ class MainWindow(Gtk.ApplicationWindow):
             self._set_busy_ui(False)
             self._update_recording_ui(True)
             self.timer_label.set_text("00:00")
+            if warning is None and session.audio_error:
+                warning = f"Звук недоступен ({session.audio_error}); запись без звука"
             if warning:
                 self.show_message(warning, error=True)
             else:

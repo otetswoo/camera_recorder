@@ -4,7 +4,7 @@
 
 | Version | Status |
 |---|---|
-| 0.2.4 | Current source version; security reports are accepted |
+| 0.2.5 | Current source version; security reports are accepted |
 | 0.2.3 and earlier | Historical; fixes are not guaranteed |
 
 ## Reporting a vulnerability

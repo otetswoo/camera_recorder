@@ -1,9 +1,10 @@
-# Camera Recorder 0.2.4 (Python)
+# Camera Recorder 0.2.5 (Python)
 
-Реализация приложения на Python 3, GTK4/PyGObject, GStreamer, V4L2 и PulseAudio/PipeWire.
-Основная проверенная платформа — ALT Linux 11, GNOME 48, Wayland, x86_64. Полное описание,
-установка, сборка и ограничения — в корневом [README.ru.md](../README.ru.md) и
-[README.md](../README.md).
+Реализация приложения на Python 3, GTK4/PyGObject, GStreamer, V4L2 и
+PulseAudio/PipeWire/ALSA. Проверенная среда — ALT Workstation 11.2, GNOME 48, Wayland,
+x86_64; приложение использует стандартные GTK4/GDK API и рассчитано на GNOME, KDE Plasma
+и XFCE4 в X11 и Wayland. Полное описание, установка, сборка и ограничения — в корневом
+[README.ru.md](../README.ru.md) и [README.md](../README.md).
 
 ## Структура
 
@@ -23,11 +24,13 @@ requirements.txt        необязательные Python-зависимост
 
 ```sh
 sudo apt-get install python3 python3-module-pygobject3 libgtk4 libgtk4-gir \
-  libgstreamer1.0-gir gstreamer1.0 gst-plugins-base1.0 gst-plugins-good1.0 \
-  gst-plugins-bad1.0 gst-libav gst-plugin-gtk4
+  libgstreamer1.0-gir libgst-plugins1.0-gir gstreamer1.0 gst-plugins-base1.0 \
+  gst-plugins-good1.0 gst-plugins-bad1.0 gst-plugins-ugly1.0 gst-libav gst-plugin-gtk4
 ```
 
-Для размытия фона дополнительно: `python3-module-numpy`, `python3-module-opencv`.
+`libgtk4-gir` необходим для typelib Gtk-4.0/Gdk-4.0, `libgst-plugins1.0-gir` — для GstApp-1.0;
+одного runtime-пакета `libgtk4` недостаточно. Для размытия фона дополнительно:
+`python3-module-numpy`, `python3-module-opencv`.
 
 ## Запуск
 
@@ -36,6 +39,8 @@ cd python
 python3 -m camera_recorder
 python3 -m camera_recorder --diagnostics
 python3 -m camera_recorder --list-devices
+python3 -m camera_recorder --self-test --test-source --seconds 3
+python3 -m camera_recorder --self-test --test-source --with-audio --seconds 3
 python3 -m camera_recorder --gui-selftest --seconds 3
 ```
 
@@ -77,3 +82,5 @@ PYTHONPATH=python/.test-deps python3 -m pytest -q
 - [../CHANGELOG.md](../CHANGELOG.md)
 - [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
 - [../LICENSE](../LICENSE) — GNU GPL v3.0 only (`GPL-3.0-only`)
+- [../LICENSES/Apache-2.0.txt](../LICENSES/Apache-2.0.txt) — лицензия модели MediaPipe
+- Автор проекта: Vladimir Kalyuzhin

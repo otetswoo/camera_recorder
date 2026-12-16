@@ -26,6 +26,7 @@ class SettingsWindow(Gtk.Window):
         self._disposed = False
         self._audio_ids: list[str | None] = []
         self._encoder_factories: list[str] = []
+        self._folder_dialog = None
 
         # Окно использует системные декорации GNOME: собственные кнопки
         # закрытия и Gtk.HeaderBar не создаются, поэтому дублирования
@@ -381,8 +382,31 @@ class SettingsWindow(Gtk.Window):
     def _on_choose_folder(self, _button: Gtk.Button) -> None:
         if self._disposed:
             return
-        dialog = Gtk.FileDialog(title="Каталог для записей")
-        dialog.select_folder(self, None, self._on_folder_selected)
+        # Gtk.FileDialog появился в GTK 4.10. На более старых GTK4
+        # (в том числе в штатном стеке ALT Education 11.2) используем
+        # Gtk.FileChooserNative, доступный с GTK 4.0.
+        if hasattr(Gtk, "FileDialog"):
+            try:
+                dialog = Gtk.FileDialog(title="Каталог для записей")
+                dialog.select_folder(self, None, self._on_folder_selected)
+                return
+            except Exception as error:  # noqa: BLE001
+                log.warning("Gtk.FileDialog недоступен, используется FileChooserNative: %s", error)
+        try:
+            dialog = Gtk.FileChooserNative.new(
+                "Каталог для записей",
+                self,
+                Gtk.FileChooserAction.SELECT_FOLDER,
+                "Выбрать",
+                "Отмена",
+            )
+            dialog.set_modal(True)
+            dialog.connect("response", self._on_folder_native_response)
+            self._folder_dialog = dialog
+            dialog.show()
+        except Exception as error:  # noqa: BLE001
+            log.error("Не удалось открыть диалог выбора каталога: %s", error)
+            self.main.show_message(f"Не удалось открыть диалог выбора каталога: {error}", error=True)
 
     def _on_folder_selected(self, dialog: Gtk.FileDialog, result) -> None:
         if self._disposed:
@@ -396,3 +420,16 @@ class SettingsWindow(Gtk.Window):
             if path:
                 self.main.set_output_dir(path)
                 self.folder_label.set_text(path)
+
+    def _on_folder_native_response(self, dialog, response) -> None:
+        try:
+            if response == Gtk.ResponseType.ACCEPT and not self._disposed:
+                folder = dialog.get_file()
+                path = folder.get_path() if folder is not None else None
+                if path:
+                    self.main.set_output_dir(path)
+                    self.folder_label.set_text(path)
+        finally:
+            dialog.destroy()
+            if self._folder_dialog is dialog:
+                self._folder_dialog = None

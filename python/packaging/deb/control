@@ -1,10 +1,10 @@
 Package: camera-recorder
-Version: 0.2.4
+Version: 0.2.5
 Section: video
 Priority: optional
 Architecture: amd64
-Maintainer: Camera Recorder contributors
-Depends: python3, python3-gi, gir1.2-gtk-4.0, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav
+Maintainer: Vladimir Kalyuzhin
+Depends: python3 (>= 3.10), python3-gi (>= 3.42), gir1.2-gtk-4.0 (>= 4.0), gir1.2-gstreamer-1.0 (>= 1.20), gir1.2-gst-plugins-base-1.0 (>= 1.20), gstreamer1.0-plugins-base (>= 1.20), gstreamer1.0-plugins-good (>= 1.20), gstreamer1.0-plugins-bad (>= 1.20), gstreamer1.0-plugins-ugly (>= 1.20), gstreamer1.0-libav
 Recommends: python3-numpy, python3-opencv, gstreamer1.0-gtk4
 Description: Запись видео с веб-камеры
  Camera Recorder показывает изображение с веб-камеры и записывает MP4
