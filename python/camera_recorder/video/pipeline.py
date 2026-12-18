@@ -1,6 +1,7 @@
 """Общие помощники GStreamer."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import logging
 import re
@@ -31,7 +32,7 @@ def make(factory: str, name: str | None = None, **properties) -> Gst.Element:
     ensure_gst()
     element = Gst.ElementFactory.make(factory, name)
     if element is None:
-        raise PipelineError(f"Не найден элемент GStreamer «{factory}»")
+        raise PipelineError(_('Не найден элемент GStreamer «{}»').format(factory))
     for key, value in properties.items():
         element.set_property(key.replace("_", "-"), value)
     return element
@@ -41,7 +42,7 @@ def caps(text: str) -> Gst.Caps:
     ensure_gst()
     result = Gst.Caps.from_string(text)
     if result is None:
-        raise PipelineError(f"Некорректные caps: {text}")
+        raise PipelineError(_('Некорректные caps: {}').format(text))
     return result
 
 
@@ -49,20 +50,20 @@ def link_many(elements: list[Gst.Element]) -> None:
     for left, right in zip(elements, elements[1:]):
         if not left.link(right):
             raise PipelineError(
-                f"Не удалось связать {left.get_name()} и {right.get_name()}"
+                _('Не удалось связать {} и {}').format(left.get_name(), right.get_name())
             )
 
 
 def link_pads(source: Gst.Pad, sink: Gst.Pad) -> None:
     result = source.link(sink)
     if result != Gst.PadLinkReturn.OK:
-        raise PipelineError(f"Не удалось связать площадки: {result}")
+        raise PipelineError(_('Не удалось связать площадки: {}').format(result))
 
 
 def add_all(pipeline: Gst.Pipeline, elements: list[Gst.Element]) -> None:
     for element in elements:
         if not pipeline.add(element):
-            raise PipelineError(f"Не удалось добавить {element.get_name()} в pipeline")
+            raise PipelineError(_('Не удалось добавить {} в pipeline').format(element.get_name()))
 
 
 GST_FORMATS = {

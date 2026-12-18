@@ -1,6 +1,7 @@
 """Асинхронное управление фокусом: V4L2 не блокирует GTK MainLoop."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import logging
 import queue
@@ -106,7 +107,7 @@ class FocusWorker:
             None,
             v4l2.V4L2Error(
                 110,
-                f"камера не ответила за {self.timeout:.0f} с; окно остаётся управляемым",
+                _('камера не ответила за {:.0f} с; окно остаётся управляемым').format(self.timeout),
             ),
         )
         return False
@@ -157,7 +158,7 @@ class FocusWorker:
             capabilities = v4l2.focus_capabilities(self.path)
             control = capabilities.absolute
             if control is None:
-                raise v4l2.V4L2Error(95, "камера не поддерживает ручной фокус")
+                raise v4l2.V4L2Error(95, _('камера не поддерживает ручной фокус'))
             if capabilities.auto is not None:
                 try:
                     v4l2.set_auto_focus(self.path, False)
@@ -187,4 +188,4 @@ class FocusWorker:
             ):
                 v4l2.set_absolute_focus(self.path, stored.absolute)
             return v4l2.focus_capabilities(self.path)
-        raise ValueError(f"неизвестная операция фокуса: {kind}")
+        raise ValueError(_('неизвестная операция фокуса: {}').format(kind))

@@ -1,6 +1,7 @@
 """Обнаружение микрофонов через PulseAudio/PipeWire/ALSA."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import json
 import logging
@@ -116,16 +117,16 @@ def _friendly_name(
 ) -> str:
     haystack = _property_text(properties, source_name, description).lower()
     if camera is not None:
-        return f"{camera.name} — Встроенный микрофон"
+        return _('{} — Встроенный микрофон').format(camera.name)
     if "usb" in haystack and ("microphone" in haystack or "camera" in haystack):
         cleaned = _clean(description)
-        return f"{cleaned} — USB-микрофон" if cleaned else "USB-микрофон"
+        return _('{} — USB-микрофон').format(cleaned) if cleaned else _('USB-микрофон')
     if "usb" in haystack and "microphone" in haystack:
-        return "USB-микрофон"
+        return _('USB-микрофон')
     if "realtek" in haystack:
-        return "Аудиовход Realtek"
+        return _('Аудиовход Realtek')
     if "analog" in haystack or "hda" in haystack or "pci" in haystack:
-        return "Встроенный микрофон ноутбука"
+        return _('Встроенный микрофон ноутбука')
     for key in (
         "device.description",
         "node.description",
@@ -237,7 +238,7 @@ def _fallback_devices(cameras: list[CameraDevice]) -> list[AudioDevice]:
             if api not in ("pulse", "pipewire", "alsa", ""):
                 log.debug("аудиоустройство с неподдерживаемым API пропущено: %s", api)
                 continue
-            display = device.get_display_name() or "Микрофон"
+            display = device.get_display_name() or _('Микрофон')
             camera = _match_camera(cameras, _property_text(props, display))
             friendly = _friendly_name(display, display, props, camera)
             if api == "alsa":
@@ -325,17 +326,17 @@ def probe_audio(device: AudioDevice, timeout: float = 1.0) -> tuple[bool, str]:
     sink = Gst.ElementFactory.make("fakesink", None)
     if source is None or sink is None:
         missing = source is None and factory or "fakesink"
-        return False, f"элемент {missing} недоступен в GStreamer"
+        return False, _('элемент {} недоступен в GStreamer').format(missing)
     if device.device:
         if source.find_property("device") is None:
-            return False, f"источник {factory} не поддерживает выбор устройства"
+            return False, _('источник {} не поддерживает выбор устройства').format(factory)
         source.set_property("device", device.device)
     source.set_property("do-timestamp", True)
     sink.set_property("sync", False)
     pipeline.add(source)
     pipeline.add(sink)
     if not source.link(sink):
-        return False, "не удалось связать аудиоисточник"
+        return False, _('не удалось связать аудиоисточник')
     try:
         pipeline.set_state(Gst.State.PLAYING)
         bus = pipeline.get_bus()
@@ -352,7 +353,7 @@ def probe_audio(device: AudioDevice, timeout: float = 1.0) -> tuple[bool, str]:
             if state == Gst.State.PLAYING:
                 return True, ""
         _result, state, _pending = pipeline.get_state(0)
-        return False, f"состояние {state.value_nick}"
+        return False, _('состояние {}').format(state.value_nick)
     except Exception as error:  # noqa: BLE001
         return False, str(error)
     finally:

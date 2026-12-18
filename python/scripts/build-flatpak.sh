@@ -3,7 +3,7 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PROJECT=$(dirname "$ROOT")
 APP=io.github.otetswoo.camerarecorder
-BUILD="$PROJECT/build/flatpak-0.3.0"
+BUILD="$PROJECT/build/flatpak-0.3.1"
 REPO="$PROJECT/build/flatpak-repo"
 VENDOR="$ROOT/.blur-deps"
 
@@ -37,4 +37,4 @@ flatpak build-finish "$BUILD" --command=camera-recorder --share=ipc \
 rm -rf "$REPO"; mkdir -p "$REPO"
 flatpak build-export "$REPO" "$BUILD"
 mkdir -p "$PROJECT/dist"
-flatpak build-bundle "$REPO" "$PROJECT/dist/camera-recorder-0.3.0.flatpak" "$APP"
+flatpak build-bundle "$REPO" "$PROJECT/dist/camera-recorder-0.3.1.flatpak" "$APP"

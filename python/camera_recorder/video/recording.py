@@ -1,6 +1,7 @@
 """Ветвь записи в работающем pipeline предпросмотра."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import logging
 import threading
@@ -55,7 +56,7 @@ class Recorder:
         self.pipeline = preview.pipeline
         self.tee = preview.tee
         if self.tee is None:
-            raise RecordingError("у предпросмотра нет tee")
+            raise RecordingError(_('у предпросмотра нет tee'))
         self.bitrate = clamp_bitrate(options.encoder.factory, options.bitrate_kbps)
         self.output_dir = options.output_dir.expanduser()
         self.final_path = unique_path(self.output_dir, recording_file_name())
@@ -80,7 +81,7 @@ class Recorder:
             try:
                 encoder.set_property("bitrate", self.bitrate)
             except (TypeError, ValueError) as error:
-                raise RecordingError(f"не удалось задать битрейт: {error}") from error
+                raise RecordingError(_('не удалось задать битрейт: {}').format(error)) from error
         parser = self._make(self.options.encoder.parser, "record-parser")
         mux = self._make("mp4mux", "record-mux")
         filesink = self._make("filesink", "record-file")
@@ -96,20 +97,20 @@ class Recorder:
         elements = [queue, convert, encoder, parser, mux, filesink]
         for element in elements:
             if not self.pipeline.add(element):
-                raise RecordingError(f"не удалось добавить {element.get_name()}")
+                raise RecordingError(_('не удалось добавить {}').format(element.get_name()))
         self.elements.extend(elements)
 
         self.tee_pad = self.tee.request_pad_simple("src_%u")
         if self.tee_pad is None:
             self.abort()
-            raise RecordingError("не удалось получить ветвь tee для записи")
+            raise RecordingError(_('не удалось получить ветвь tee для записи'))
         if self.tee_pad.link(queue.get_static_pad("sink")) != Gst.PadLinkReturn.OK:
             self.abort()
-            raise RecordingError("не удалось подключить очередь записи")
+            raise RecordingError(_('не удалось подключить очередь записи'))
         for left, right in ((queue, convert), (convert, encoder), (encoder, parser)):
             if not left.link(right):
                 self.abort()
-                raise RecordingError(f"не удалось связать {left.get_name()} → {right.get_name()}")
+                raise RecordingError(_('не удалось связать {} → {}').format(left.get_name(), right.get_name()))
 
         video_pad = None
         try:
@@ -119,13 +120,13 @@ class Recorder:
         if video_pad is not None:
             if parser.get_static_pad("src").link(video_pad) != Gst.PadLinkReturn.OK:
                 self.abort()
-                raise RecordingError("не удалось подключить видео к mp4mux")
+                raise RecordingError(_('не удалось подключить видео к mp4mux'))
         elif not parser.link(mux):
             self.abort()
-            raise RecordingError("не удалось подключить видео к mp4mux")
+            raise RecordingError(_('не удалось подключить видео к mp4mux'))
         if not mux.link(filesink):
             self.abort()
-            raise RecordingError("не удалось подключить файл записи")
+            raise RecordingError(_('не удалось подключить файл записи'))
 
         probe_pad = filesink.get_static_pad("sink")
         if probe_pad is not None:
@@ -168,7 +169,7 @@ class Recorder:
         free = free_space_bytes(self.output_dir)
         if free is not None and free < MIN_FREE_SPACE:
             raise RecordingError(
-                f"Недостаточно свободного места в {self.output_dir}: доступно {human_bytes(free)}"
+                _('Недостаточно свободного места в {}: доступно {}').format(self.output_dir, human_bytes(free))
             )
         self.final_path = unique_path(self.output_dir, recording_file_name())
         self.part_path = part_path_for(self.final_path)
@@ -176,7 +177,7 @@ class Recorder:
     def _make(self, factory: str, name: str) -> Gst.Element:
         element = Gst.ElementFactory.make(factory, name)
         if element is None:
-            raise RecordingError(f"не найден элемент GStreamer «{factory}»")
+            raise RecordingError(_('не найден элемент GStreamer «{}»').format(factory))
         return element
 
     # ------------------------------------------------------------------ events
@@ -199,24 +200,24 @@ class Recorder:
         completed = self._eos.wait(timeout)
         if not completed:
             log.error("финализация MP4 не завершилась за %.1f с", timeout)
-            self._error = "запись не завершилась за отведённое время"
+            self._error = _('запись не завершилась за отведённое время')
         self._remove_branch()
         if not self.part_path.exists():
-            raise RecordingError(self._error or "файл записи не создан")
+            raise RecordingError(self._error or _('файл записи не создан'))
         size = self.part_path.stat().st_size
         if size == 0:
             try:
                 self.part_path.unlink()
             except OSError:
                 pass
-            raise RecordingError(self._error or "файл записи пуст: видео не записано")
+            raise RecordingError(self._error or _('файл записи пуст: видео не записано'))
         if self._error and not completed:
             # Даже при тайм-ауте сохраняем читаемый файл, если mux успел закрыть контейнер.
             log.warning("сохраняю файл после тайм-аута финализации: %s (%d байт)", self.part_path, size)
         try:
             self.part_path.replace(self.final_path)
         except OSError as error:
-            raise RecordingError(f"не удалось переименовать {self.part_path}: {error}") from error
+            raise RecordingError(_('не удалось переименовать {}: {}').format(self.part_path, error)) from error
         log.info("запись завершена: %s (%d байт)", self.final_path, size)
         if self._error:
             raise RecordingError(self._error)

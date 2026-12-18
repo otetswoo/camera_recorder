@@ -1,6 +1,7 @@
 """Мелкие виджеты и оформление GTK4."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import gi
 
@@ -194,7 +195,7 @@ def icon_button(icon_name: str, tooltip: str) -> Gtk.Button:
 def record_button() -> Gtk.Button:
     button = Gtk.Button(label="●")
     button.add_css_class("record-button")
-    button.set_tooltip_text("Начать запись")
+    button.set_tooltip_text(_('Начать запись'))
     return button
 
 

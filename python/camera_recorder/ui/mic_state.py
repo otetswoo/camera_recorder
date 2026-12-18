@@ -1,6 +1,7 @@
 """Состояния компактного индикатора микрофона."""
 
 from __future__ import annotations
+from ..i18n import _
 
 MIC_OFF = "off"
 MIC_IDLE = "idle"
@@ -23,23 +24,23 @@ def mic_state(
 ) -> tuple[str, str]:
     """Возвращает (состояние, подсказка) без имитации активности."""
     if not audio_enabled:
-        return MIC_OFF, "Микрофон отключён"
+        return MIC_OFF, _('Микрофон отключён')
     if recording:
         if not recording_audio:
-            reason = recording_error or "устройство недоступно"
-            return MIC_ERROR, f"Ошибка аудиоустройства: {reason}"
+            reason = recording_error or _('устройство недоступно')
+            return MIC_ERROR, _('Ошибка аудиоустройства: {}').format(reason)
         if activity:
-            return MIC_ACTIVE, "Микрофон: есть звуковой сигнал"
-        return MIC_IDLE, "Микрофон включён, звуковой активности нет"
+            return MIC_ACTIVE, _('Микрофон: есть звуковой сигнал')
+        return MIC_IDLE, _('Микрофон включён, звуковой активности нет')
     if audio_discovered and not audio_devices:
-        return MIC_ERROR, audio_discovery_error or "Микрофон не найден"
+        return MIC_ERROR, audio_discovery_error or _('Микрофон не найден')
     if monitor_error:
-        return MIC_ERROR, f"Ошибка аудиоустройства: {monitor_error}"
+        return MIC_ERROR, _('Ошибка аудиоустройства: {}').format(monitor_error)
     if activity:
-        return MIC_ACTIVE, "Микрофон: есть звуковой сигнал"
+        return MIC_ACTIVE, _('Микрофон: есть звуковой сигнал')
     if not audio_discovered:
-        return MIC_IDLE, "Микрофон включён, проверка устройства…"
-    return MIC_IDLE, "Микрофон включён, ожидание записи"
+        return MIC_IDLE, _('Микрофон включён, проверка устройства…')
+    return MIC_IDLE, _('Микрофон включён, ожидание записи')
 
 
 def apply_mic_state(image, state: str, tooltip: str) -> None:

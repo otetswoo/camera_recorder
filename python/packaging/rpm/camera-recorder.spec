@@ -1,8 +1,8 @@
 %global appid io.github.otetswoo.camerarecorder
 
 Name:           camera-recorder
-Version:        0.3.0
-Release:        alt5
+Version:        0.3.1
+Release:        alt1
 Summary:        Запись видео с веб-камеры
 License:        GPL-3.0-only
 Group:          Video
@@ -84,6 +84,8 @@ if [ -x %{_bindir}/update-desktop-database ]; then
 fi
 
 %changelog
+* Fri Dec 18 2026 Vladimir Kalyuzhin 0.3.1-alt1
+- Локализация интерфейса на русский и английский языки (ru/en), автоопределение языка и выбор языка в настройках
 * Wed Dec 16 2026 Vladimir Kalyuzhin 0.3.0-alt5
 - Кэш иконок hicolor обновляется штатной для ALT командой gtk4-update-icon-cache --include-image-data
 - Добавлен homepage в AppStream metainfo

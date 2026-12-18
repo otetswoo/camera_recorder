@@ -1,6 +1,7 @@
 """Автоматическая проверка окна, минималистичного режима и записи."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import json
 import os
@@ -89,10 +90,10 @@ def run_gui_selftest(arguments) -> int:
             )
             result["checks"]["info_has_required_fields"] = all(
                 token in info_text
-                for token in (".mp4", "H.264", "1280×720", "Звук", "Файл", "Битрейт", "Поток")
+                for token in (".mp4", "H.264", "1280×720", _('Звук'), _('Файл'), _('Битрейт'), _('Поток'))
             )
             result["checks"]["info_has_no_profile"] = not any(
-                title in info_text for title in ("Минимальный", "Стандарт", "Высокое качество")
+                title in info_text for title in (_('Минимальный'), _('Стандарт'), _('Высокое качество'))
             )
             windows_before = len(list(Gtk.Window.get_toplevels()))
             window.set_show_stream_info(True)
@@ -126,7 +127,7 @@ def run_gui_selftest(arguments) -> int:
                 c for c in window.mic_icon.get_css_classes() if c.startswith("mic-")
             ]
             if window.preview is None:
-                finish(False, "предпросмотр не запустился")
+                finish(False, _('предпросмотр не запустился'))
                 return False
             try:
                 window.fullscreen()
@@ -239,7 +240,7 @@ def run_gui_selftest(arguments) -> int:
             result["checks"]["minimal_compact_ok"] = compact_ok
             result["checks"]["minimal_ok"] = minimal_ok
             if not minimal_ok or not compact_ok:
-                finish(False, "минималистичный режим, адаптивность или свободное уменьшение работают неверно")
+                finish(False, _('минималистичный режим, адаптивность или свободное уменьшение работают неверно'))
                 return False
             window.toggle_recording()
             wait_deadline = time.monotonic() + 20.0
@@ -249,8 +250,8 @@ def run_gui_selftest(arguments) -> int:
                     GLib.timeout_add_seconds(seconds, step_stop)
                     return False
                 if time.monotonic() >= wait_deadline:
-                    result["checks"]["recording_start_error"] = "запись не началась за 20 секунд"
-                    finish(False, "запись не началась за 20 секунд")
+                    result["checks"]["recording_start_error"] = _('запись не началась за 20 секунд')
+                    finish(False, _('запись не началась за 20 секунд'))
                     return False
                 GLib.timeout_add(200, step_wait_recording)
                 return False
@@ -267,7 +268,7 @@ def run_gui_selftest(arguments) -> int:
             result["checks"]["recording_info_text"] = recording_text
             result["checks"]["recording_info_updated"] = all(
                 token in recording_text
-                for token in ("Поток:", "Кодек:", "Файл:", "Время:", "Битрейт:", "Звук:")
+                for token in (_('Поток:'), _('Кодек:'), _('Файл:'), _('Время:'), _('Битрейт:'), _('Звук:'))
             )
             window.set_show_stream_info(False)
             hidden_during_recording = not window.info_panel.get_visible()
@@ -353,7 +354,7 @@ def run_gui_selftest(arguments) -> int:
                 about_ok = (
                     settings.about_name_label.get_text() == "Camera Recorder"
                     and str(__version__) in version_text
-                    and "веб-камер" in settings.about_description_label.get_text().lower()
+                    and _('веб-камер') in settings.about_description_label.get_text().lower()
                 )
                 if PROJECT_URL:
                     button = getattr(settings, "about_link_button", None)
@@ -400,7 +401,7 @@ def run_gui_selftest(arguments) -> int:
                 and result["checks"].get("window_mapped", False)
                 and result["checks"].get("recording_preview", False)
                 and (not use_audio or result["checks"].get("audio_active", False)),
-                "проверка завершена",
+                _('проверка завершена'),
             )
             return False
 
@@ -410,7 +411,7 @@ def run_gui_selftest(arguments) -> int:
             result["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
             path = _write_report(result)
             print(json.dumps(result, ensure_ascii=False, indent=2))
-            print(f"Отчёт: {path}")
+            print(_('Отчёт: {}').format(path))
             application.quit()
 
         GLib.timeout_add_seconds(4, step_preview)

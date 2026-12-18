@@ -1,6 +1,7 @@
 """Сегментация человека: OpenCV DNN или ONNX Runtime."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import logging
 import time
@@ -37,7 +38,7 @@ class PersonSegmenter:
 
     def __init__(self, path: Path | None = None, threads: int = 2) -> None:
         if np is None:
-            raise SegmentationError("не установлен NumPy")
+            raise SegmentationError(_('не установлен NumPy'))
         self.model = verify_model(path)
         self.threads = threads
         self.backend = ""
@@ -83,8 +84,7 @@ class PersonSegmenter:
             log.warning("ONNX Runtime не смог загрузить модель: %s", error)
 
         raise SegmentationError(
-            "Для размытия фона нужен OpenCV (python3-module-opencv) "
-            "или ONNX Runtime, а также локальная модель."
+            _('Для размытия фона нужен OpenCV (python3-module-opencv) или ONNX Runtime, а также локальная модель.')
         )
 
     @property
@@ -120,7 +120,7 @@ class PersonSegmenter:
         elif mask.ndim == 3:
             mask = mask[0]
         elif mask.ndim != 2:
-            raise SegmentationError(f"Неожиданная форма маски: {mask.shape}")
+            raise SegmentationError(_('Неожиданная форма маски: {}').format(mask.shape))
         return np.clip(mask, 0.0, 1.0)
 
 
@@ -130,7 +130,7 @@ def _probe_module(name: str):
         module = __import__(name)
     except Exception as error:  # noqa: BLE001 - импорт может падать по разным причинам
         return None, f"{type(error).__name__}: {error}"
-    return str(getattr(module, "__version__", "версия неизвестна")), None
+    return str(getattr(module, "__version__", _('версия неизвестна'))), None
 
 
 def backend_diagnostics() -> dict:
@@ -141,7 +141,7 @@ def backend_diagnostics() -> dict:
     try:
         path = verify_model()
         model_ok = True
-        model_message = f"модель {path.name} ({path.stat().st_size} Б)"
+        model_message = _('модель {} ({} Б)').format(path.name, path.stat().st_size)
         model_file = str(path)
     except (ModelError, OSError) as error:
         model_message = str(error)
@@ -157,16 +157,16 @@ def backend_diagnostics() -> dict:
     if not model_ok:
         message = model_message
     elif not numpy_version:
-        message = f"не установлен numpy ({numpy_error})"
+        message = _('не установлен numpy ({})').format(numpy_error)
     elif backend is None:
         details = []
         if cv2_error:
             details.append(f"OpenCV: {cv2_error}")
         if ort_error:
             details.append(f"ONNX Runtime: {ort_error}")
-        message = "не установлены OpenCV и ONNX Runtime" + (f" ({'; '.join(details)})" if details else "")
+        message = _('не установлены OpenCV и ONNX Runtime') + (f" ({'; '.join(details)})" if details else "")
     else:
-        message = f"модель {Path(model_file).name}, {backend}"
+        message = _('модель {}, {}').format(Path(model_file).name, backend)
     return {
         "available": available,
         "message": message,

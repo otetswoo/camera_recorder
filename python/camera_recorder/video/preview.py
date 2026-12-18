@@ -1,6 +1,7 @@
 """Предпросмотр камеры через GStreamer и GTK4."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import logging
 import os
@@ -182,7 +183,7 @@ class PreviewPipeline:
         for left, right in zip(elements, elements[1:]):
             if not left.link(right):
                 raise PipelineError(
-                    f"не удалось связать {left.get_name()} → {right.get_name()} ({self.mode.label})"
+                    _('не удалось связать {} → {} ({})').format(left.get_name(), right.get_name(), self.mode.label)
                 )
 
     def _create_preview_sink(self) -> Gst.Element:
@@ -233,24 +234,22 @@ class PreviewPipeline:
         result = self.pipeline.set_state(Gst.State.PLAYING)
         if result == Gst.StateChangeReturn.FAILURE:
             self.stop()
-            raise PipelineError("не удалось запустить камеру")
+            raise PipelineError(_('не удалось запустить камеру'))
         if result == Gst.StateChangeReturn.ASYNC:
             state_result, state, _pending = self.pipeline.get_state(5 * Gst.SECOND)
             if state_result == Gst.StateChangeReturn.FAILURE or state != Gst.State.PLAYING:
                 self.stop()
-                raise PipelineError("камера не перешла в состояние PLAYING")
+                raise PipelineError(_('камера не перешла в состояние PLAYING'))
         self.actual_mode = self._read_negotiated_mode()
         if not self.test_pattern:
             if self.actual_mode is None:
                 self.stop()
-                raise PipelineError("не удалось подтвердить параметры видеопотока (negotiated caps)")
+                raise PipelineError(_('не удалось подтвердить параметры видеопотока (negotiated caps)'))
             if not actual_matches_plan(self.actual_mode, self.mode):
                 actual = self.actual_mode
                 self.stop()
                 raise PipelineError(
-                    "камера не применила выбранный режим "
-                    f"{self.mode.label}; фактически {actual.width}×{actual.height}"
-                    f"@{actual.fps:g} {actual.format}"
+                    _('камера не применила выбранный режим {}; фактически {}×{}@{:g} {}').format(self.mode.label, actual.width, actual.height, actual.fps, actual.format)
                 )
         log.info(
             "предпросмотр: %s, %s, подтверждено: %s, sink=%s%s",
@@ -322,13 +321,13 @@ class PreviewPipeline:
         text = error.message
         log.error("ошибка GStreamer: %s (%s)", text, debug)
         if not self._stopping and self.on_error:
-            GLib.idle_add(self.on_error, f"Ошибка видео: {text}")
+            GLib.idle_add(self.on_error, _('Ошибка видео: {}').format(text))
 
     def _on_eos_message(self, _bus, _message) -> None:
         if not self._stopping:
             log.warning("поток GStreamer неожиданно завершился (EOS)")
             if self.on_error:
-                GLib.idle_add(self.on_error, "Видеопоток завершился")
+                GLib.idle_add(self.on_error, _('Видеопоток завершился'))
 
     def _on_element_message(self, _bus, message) -> None:
         structure = message.get_structure()

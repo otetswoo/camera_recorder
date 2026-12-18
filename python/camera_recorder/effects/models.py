@@ -1,6 +1,7 @@
 """Локальная модель сегментации человека."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import hashlib
 import logging
@@ -30,8 +31,7 @@ def verify_model(path: Path | None = None, check_hash: bool = True) -> Path:
     target = path or model_path()
     if not target.is_file():
         raise ModelError(
-            f"Модель сегментации не найдена: {target}. "
-            "Установите пакет данных camera-recorder-models."
+            _('Модель сегментации не найдена: {}. Установите пакет данных camera-recorder-models.').format(target)
         )
     if check_hash:
         digest = hashlib.sha256()
@@ -41,8 +41,7 @@ def verify_model(path: Path | None = None, check_hash: bool = True) -> Path:
         actual = digest.hexdigest()
         if actual != MODEL_SHA256:
             raise ModelError(
-                f"Контрольная сумма модели не совпадает: {actual[:12]}… "
-                "Файл повреждён или заменён."
+                _('Контрольная сумма модели не совпадает: {}… Файл повреждён или заменён.').format(actual[:12])
             )
     return target
 
@@ -50,6 +49,6 @@ def verify_model(path: Path | None = None, check_hash: bool = True) -> Path:
 def model_status() -> tuple[bool, str]:
     try:
         path = verify_model()
-        return True, f"модель: {path.name} ({path.stat().st_size} Б)"
+        return True, _('модель: {} ({} Б)').format(path.name, path.stat().st_size)
     except (ModelError, OSError) as error:
         return False, str(error)

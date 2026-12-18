@@ -1,6 +1,7 @@
 """Полный pipeline записи: захват, предпросмотр, звук и MP4 в одном графе."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import logging
 import os
@@ -120,7 +121,7 @@ class RecordingPipeline:
         free = free_space_bytes(self.output_dir)
         if free is not None and free < MIN_FREE_SPACE:
             raise RecordingPipelineError(
-                f"Недостаточно свободного места в {self.output_dir}: доступно {human_bytes(free)}"
+                _('Недостаточно свободного места в {}: доступно {}').format(self.output_dir, human_bytes(free))
             )
         extension = container_spec(self.options.container).extension
         self.final_path = unique_path(self.output_dir, recording_file_name(extension=extension))
@@ -256,11 +257,11 @@ class RecordingPipeline:
             video_pad = None
         if video_pad is not None:
             if parser.get_static_pad("src").link(video_pad) != Gst.PadLinkReturn.OK:
-                raise RecordingPipelineError(f"не удалось подключить видео к {self.mux_name}")
+                raise RecordingPipelineError(_('не удалось подключить видео к {}').format(self.mux_name))
         elif not parser.link(mux):
-            raise RecordingPipelineError(f"не удалось подключить видео к {self.mux_name}")
+            raise RecordingPipelineError(_('не удалось подключить видео к {}').format(self.mux_name))
         if not mux.link(filesink):
-            raise RecordingPipelineError("не удалось подключить файл записи")
+            raise RecordingPipelineError(_('не удалось подключить файл записи'))
         self.mux = mux
         self.filesink = filesink
 
@@ -288,7 +289,7 @@ class RecordingPipeline:
         for left, right in zip(elements, elements[1:]):
             if not left.link(right):
                 raise RecordingPipelineError(
-                    f"не удалось связать {left.get_name()} → {right.get_name()}"
+                    _('не удалось связать {} → {}').format(left.get_name(), right.get_name())
                 )
 
     def _create_preview_sink(self) -> Gst.Element:
@@ -332,7 +333,7 @@ class RecordingPipeline:
             self._eos_event.set()
             log.error("ошибка записи: %s (%s)", error.message, debug)
             if not self._stopping and self.on_error is not None:
-                GLib.idle_add(self.on_error, f"Ошибка записи: {error.message}")
+                GLib.idle_add(self.on_error, _('Ошибка записи: {}').format(error.message))
         elif message.type == Gst.MessageType.ELEMENT:
             structure = message.get_structure()
             if structure is not None and structure.get_name() == "level" and self.level_callback is not None:
@@ -356,7 +357,7 @@ class RecordingPipeline:
         result = self.pipeline.set_state(Gst.State.PLAYING)
         if result == Gst.StateChangeReturn.FAILURE:
             self.abort()
-            raise RecordingPipelineError("не удалось запустить запись: pipeline не перешёл в PLAYING")
+            raise RecordingPipelineError(_('не удалось запустить запись: pipeline не перешёл в PLAYING'))
         if result == Gst.StateChangeReturn.ASYNC:
             # Дожидаемся PLAYING до отправки EOS, иначе очень короткая запись
             # может потерять EOS во время preroll.
@@ -367,13 +368,13 @@ class RecordingPipeline:
                 self.abort()
                 raise RecordingPipelineError(
                     error_message
-                    or f"не удалось перейти в PLAYING (состояние {current.value_nick})"
+                    or _('не удалось перейти в PLAYING (состояние {})').format(current.value_nick)
                 )
         elif result != Gst.StateChangeReturn.SUCCESS:
             with self._bus_lock:
                 error_message = self._bus_error
             self.abort()
-            raise RecordingPipelineError(error_message or "pipeline не запустился")
+            raise RecordingPipelineError(error_message or _('pipeline не запустился'))
         with self._bus_lock:
             error_message = self._bus_error
         if error_message:
@@ -393,11 +394,10 @@ class RecordingPipeline:
                 self.abort()
                 actual = self.actual_mode
                 raise RecordingPipelineError(
-                    "камера не применила выбранный режим "
-                    f"{self.mode.label}; фактически "
+                    _('камера не применила выбранный режим {}; фактически ').format(self.mode.label)
                     + (
                         f"{actual.width}×{actual.height}@{actual.fps:g} {actual.format}"
-                        if actual else "не подтверждён"
+                        if actual else _('не подтверждён')
                     )
                 )
         self._started = time.monotonic()
@@ -428,16 +428,16 @@ class RecordingPipeline:
         if self.worker is not None:
             self.worker.stop()
         if not completed and error_message is None:
-            error_message = "запись не завершилась за отведённое время"
+            error_message = _('запись не завершилась за отведённое время')
         if not self.part_path.exists():
-            raise RecordingPipelineError(error_message or "файл записи не создан")
+            raise RecordingPipelineError(error_message or _('файл записи не создан'))
         size = self.part_path.stat().st_size
         if size == 0:
             self.part_path.unlink(missing_ok=True)
-            raise RecordingPipelineError(error_message or "файл записи пуст")
+            raise RecordingPipelineError(error_message or _('файл записи пуст'))
         if error_message:
             raise RecordingPipelineError(
-                f"{error_message}; незавершённый файл оставлен: {self.part_path}"
+                _('{}; незавершённый файл оставлен: {}').format(error_message, self.part_path)
             )
         self.part_path.replace(self.final_path)
         log.info("запись завершена: %s (%d байт)", self.final_path, size)

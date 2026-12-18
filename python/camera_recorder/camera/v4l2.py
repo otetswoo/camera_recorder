@@ -1,6 +1,7 @@
 """Прямой доступ к V4L2 без v4l2-ctl: режимы и элементы управления."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import ctypes
 import fcntl
@@ -258,18 +259,17 @@ class FocusCapabilities:
 
     def describe(self) -> str:
         if self.error:
-            return f"фокус: ошибка чтения ({self.error})"
-        auto = "нет"
+            return _('фокус: ошибка чтения ({})').format(self.error)
+        auto = _('нет')
         if self.auto:
             auto = f"{self.auto.name}={self.auto.value}"
-        manual = "нет"
+        manual = _('нет')
         if self.absolute:
-            suffix = ", неактивен" if self.absolute.inactive else ""
+            suffix = _(', неактивен') if self.absolute.inactive else ""
             manual = (
-                f"{self.absolute.name} ({self.absolute.minimum}..{self.absolute.maximum}, "
-                f"шаг {self.absolute.step}, текущее {self.absolute.value}{suffix})"
+                _('{} ({}..{}, шаг {}, текущее {}{})').format(self.absolute.name, self.absolute.minimum, self.absolute.maximum, self.absolute.step, self.absolute.value, suffix)
             )
-        return f"фокус: авто {auto}; ручной {manual}"
+        return _('фокус: авто {}; ручной {}').format(auto, manual)
 
 
 @dataclass(frozen=True)
@@ -611,11 +611,11 @@ def _set_control(fd: int, control_id: int, value: int) -> None:
         _call(fd, VIDIOC_S_CTRL, control)
     except OSError as error:
         if error.errno == 16:  # EBUSY
-            raise V4L2Error(error.errno, "камера занята: остановите запись и повторите") from error
+            raise V4L2Error(error.errno, _('камера занята: остановите запись и повторите')) from error
         if error.errno in (1, 13):  # EPERM/EACCES
-            raise V4L2Error(error.errno, "нет доступа к управлению камерой") from error
+            raise V4L2Error(error.errno, _('нет доступа к управлению камерой')) from error
         if error.errno == 22:  # EINVAL
-            raise V4L2Error(error.errno, "камера отклонила значение фокуса") from error
+            raise V4L2Error(error.errno, _('камера отклонила значение фокуса')) from error
         raise
 
 
@@ -623,7 +623,7 @@ def set_auto_focus(path: str, enabled: bool) -> None:
     fd = _open(path, writable=True)
     try:
         if _query_control(fd, V4L2_CID_FOCUS_AUTO) is None:
-            raise V4L2Error(95, "камера не поддерживает переключение автофокуса")
+            raise V4L2Error(95, _('камера не поддерживает переключение автофокуса'))
         _set_control(fd, V4L2_CID_FOCUS_AUTO, 1 if enabled else 0)
     finally:
         os.close(fd)
@@ -634,7 +634,7 @@ def set_absolute_focus(path: str, value: int) -> None:
     try:
         control = _query_control(fd, V4L2_CID_FOCUS_ABSOLUTE)
         if control is None:
-            raise V4L2Error(95, "камера не поддерживает ручной фокус")
+            raise V4L2Error(95, _('камера не поддерживает ручной фокус'))
         _set_control(fd, V4L2_CID_FOCUS_ABSOLUTE, max(control.minimum, min(control.maximum, value)))
     finally:
         os.close(fd)

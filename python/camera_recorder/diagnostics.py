@@ -1,6 +1,7 @@
 """Диагностика окружения и консольные проверки."""
 
 from __future__ import annotations
+from .i18n import _
 
 import importlib
 import json
@@ -150,7 +151,7 @@ def _gstreamer_info(elements: dict[str, bool]) -> dict:
     }
     if gst is None:
         info["status"] = "ERROR"
-        info["message"] = f"GStreamer/PyGObject недоступны: {error}"
+        info["message"] = _('GStreamer/PyGObject недоступны: {}').format(error)
         return info
     try:
         info["version"] = ".".join(str(part) for part in gst.version())
@@ -186,19 +187,19 @@ def _gstreamer_info(elements: dict[str, bool]) -> dict:
     missing_required = info["required_missing"]
     if not info["gstapp"]:
         info["status"] = "ERROR"
-        info["message"] = "Недоступен GstApp-1.0 (установите libgst-plugins1.0-gir в ALT или gir1.2-gst-plugins-base-1.0 в Debian/Ubuntu)"
+        info["message"] = _('Недоступен GstApp-1.0 (установите libgst-plugins1.0-gir в ALT или gir1.2-gst-plugins-base-1.0 в Debian/Ubuntu)')
     elif missing_required:
         info["status"] = "ERROR"
-        info["message"] = "Не хватает обязательных элементов: " + ", ".join(missing_required)
+        info["message"] = _('Не хватает обязательных элементов: ') + ", ".join(missing_required)
     elif not info["mp4mux"] or not info["hevc"]["available"] and not info["h264"]["available"]:
         info["status"] = "WARNING"
-        info["message"] = "Нет доступного видеокодека или MP4 muxer"
+        info["message"] = _('Нет доступного видеокодека или MP4 muxer')
     elif not info["h264"]["available"]:
         info["status"] = "WARNING"
-        info["message"] = "H.264 недоступен"
+        info["message"] = _('H.264 недоступен')
     elif not info["aac"]["available"]:
         info["status"] = "WARNING"
-        info["message"] = "AAC-кодировщик недоступен"
+        info["message"] = _('AAC-кодировщик недоступен')
     else:
         extras = []
         if info["hevc"]["available"]:
@@ -209,8 +210,8 @@ def _gstreamer_info(elements: dict[str, bool]) -> dict:
             extras.append("AV1")
         if info["opus"]["available"]:
             extras.append("Opus")
-        tail = ", ".join(extras) if extras else "только H.264/AAC"
-        info["message"] = f"GStreamer, MP4, H.264 и AAC доступны; дополнительно: {tail}"
+        tail = ", ".join(extras) if extras else _('только H.264/AAC')
+        info["message"] = _('GStreamer, MP4, H.264 и AAC доступны; дополнительно: {}').format(tail)
     return info
 
 
@@ -234,40 +235,39 @@ def _graphics_info() -> dict:
     errors = info["errors"]
     if "pygobject" in errors:
         info["status"] = "ERROR"
-        info["message"] = f"Не установлен PyGObject: {errors['pygobject']}"
+        info["message"] = _('Не установлен PyGObject: {}').format(errors['pygobject'])
     elif "gtk" in errors or not info["gtk"]:
         info["status"] = "ERROR"
-        lib = "найдена" if info["runtime_library"] else "не найдена"
+        lib = _('найдена') if info["runtime_library"] else _('не найдена')
         info["message"] = (
-            f"GTK4 typelib недоступен: {errors.get('gtk', 'нет Gtk-4.0')}. "
+            f"GTK4 typelib недоступен: {errors.get('gtk', _('нет Gtk-4.0'))}. "
             f"Библиотека libgtk4 {lib}; нужны python3-module-pygobject3 и libgtk4-gir "
             "(Debian/Ubuntu: python3-gi и gir1.2-gtk-4.0)."
         )
     elif "gstreamer" in errors or not info["gst_typelib"]:
         info["status"] = "ERROR"
         info["message"] = (
-            f"GStreamer typelib недоступен: {errors.get('gstreamer', 'нет Gst-1.0')}. "
+            f"GStreamer typelib недоступен: {errors.get('gstreamer', _('нет Gst-1.0'))}. "
             "Нужны libgstreamer1.0-gir (ALT) или gir1.2-gstreamer-1.0 (Debian/Ubuntu)."
         )
     elif not info["gstapp_typelib"]:
         info["status"] = "ERROR"
         info["message"] = (
-            "Недоступен GstApp-1.0. В ALT Linux установите libgst-plugins1.0-gir, "
-            "в Debian/Ubuntu — gir1.2-gst-plugins-base-1.0."
+            _('Недоступен GstApp-1.0. В ALT Linux установите libgst-plugins1.0-gir, в Debian/Ubuntu — gir1.2-gst-plugins-base-1.0.')
         )
     else:
         backend = info["gdk_backend"]
         if backend.get("backend") == "unknown":
             info["status"] = "WARNING"
-            info["message"] = "GTK4 доступен, но графическая сессия не обнаружена"
+            info["message"] = _('GTK4 доступен, но графическая сессия не обнаружена')
         elif backend.get("backend") == "xwayland":
             info["status"] = "WARNING"
-            info["message"] = "Фактически используется X11 через XWayland, а не нативный Wayland"
+            info["message"] = _('Фактически используется X11 через XWayland, а не нативный Wayland')
         elif backend.get("warning"):
             info["status"] = "WARNING"
             info["message"] = str(backend["warning"])
         else:
-            info["message"] = f"Фактический backend: {backend.get('label')}"
+            info["message"] = _('Фактический backend: {}').format(backend.get('label'))
     return info
 
 
@@ -303,7 +303,7 @@ def _optional_info() -> dict:
     for key, module in (("numpy", "numpy"), ("opencv", "cv2"), ("onnxruntime", "onnxruntime")):
         try:
             imported = importlib.import_module(module)
-            result[key] = str(getattr(imported, "__version__", "установлен"))
+            result[key] = str(getattr(imported, "__version__", _('установлен')))
         except Exception:  # noqa: BLE001
             result[key] = None
     try:
@@ -324,7 +324,7 @@ def _optional_info() -> dict:
     except Exception as error:  # noqa: BLE001
         result["blur"] = {
             "available": False,
-            "message": f"модуль размытия недоступен: {error}",
+            "message": _('модуль размытия недоступен: {}').format(error),
         }
     return result
 
@@ -332,12 +332,12 @@ def _optional_info() -> dict:
 def _safe_encoders(verify: bool) -> tuple[list[dict], dict]:
     gst, error = _gstreamer_state()
     if gst is None:
-        return [], _status("ERROR", f"GStreamer недоступен: {error}")
+        return [], _status("ERROR", _('GStreamer недоступен: {}').format(error))
     try:
         encoder_module = importlib.import_module("camera_recorder.video.encoders")
         encoder_list = encoder_module.verify_all() if verify else encoder_module.detect()
     except Exception as error:  # noqa: BLE001
-        return [], _status("ERROR", f"Не удалось проверить кодировщики: {error}")
+        return [], _status("ERROR", _('Не удалось проверить кодировщики: {}').format(error))
     data = [
         {
             "factory": info.factory,
@@ -350,34 +350,34 @@ def _safe_encoders(verify: bool) -> tuple[list[dict], dict]:
     ]
     available = [item for item in data if item["available"]]
     if not available:
-        return data, _status("ERROR", "Не найдено ни одного кодировщика H.264/HEVC")
+        return data, _status("ERROR", _('Не найдено ни одного кодировщика H.264/HEVC'))
     verified = [item for item in data if item["verified"]]
     if verify and not verified:
-        return data, _status("ERROR", "Ни один кодировщик не прошёл проверку")
-    return data, _status("OK", f"Доступно кодировщиков: {len(available)}")
+        return data, _status("ERROR", _('Ни один кодировщик не прошёл проверку'))
+    return data, _status("OK", _('Доступно кодировщиков: {}').format(len(available)))
 
 
 def _safe_cameras() -> tuple[list, dict]:
     try:
         cameras = discover_cameras()
     except Exception as error:  # noqa: BLE001
-        return [], _status("ERROR", f"Ошибка обнаружения камер: {error}")
+        return [], _status("ERROR", _('Ошибка обнаружения камер: {}').format(error))
     if not cameras:
-        return [], _status("NOT AVAILABLE", "V4L2-камеры не обнаружены")
+        return [], _status("NOT AVAILABLE", _('V4L2-камеры не обнаружены'))
     for camera in cameras:
         if not Path(camera.path).exists():
-            return cameras, _status("ERROR", f"Устройство камеры отсутствует: {camera.path}")
-    return cameras, _status("OK", f"Найдено камер: {len(cameras)}")
+            return cameras, _status("ERROR", _('Устройство камеры отсутствует: {}').format(camera.path))
+    return cameras, _status("OK", _('Найдено камер: {}').format(len(cameras)))
 
 
 def _safe_audio(cameras) -> tuple[list, dict]:
     try:
         audio = discover_audio(cameras)
     except Exception as error:  # noqa: BLE001
-        return [], _status("ERROR", f"Ошибка обнаружения аудио: {error}")
+        return [], _status("ERROR", _('Ошибка обнаружения аудио: {}').format(error))
     if not audio:
-        return [], _status("NOT AVAILABLE", "Микрофоны не обнаружены")
-    return audio, _status("OK", f"Найдено источников звука: {len(audio)}")
+        return [], _status("NOT AVAILABLE", _('Микрофоны не обнаружены'))
+    return audio, _status("OK", _('Найдено источников звука: {}').format(len(audio)))
 
 
 def collect(verify_encoders: bool = False) -> dict:
@@ -467,21 +467,21 @@ def _render_status(lines: list[str], title: str, status: dict) -> None:
 
 
 def format_report(data: dict) -> str:
-    lines = [f"Camera Recorder {__version__} — диагностика", ""]
+    lines = [_('Camera Recorder {} — диагностика').format(__version__), ""]
     system = data.get("system", {})
-    lines.append("== Система ==")
+    lines.append(_('== Система =='))
     for label, key in (
-        ("дистрибутив", "distro"),
-        ("версия", "version"),
-        ("ядро", "kernel"),
-        ("архитектура", "architecture"),
-        ("пользователь", "user"),
-        ("сессия", "session_type"),
-        ("рабочий стол", "desktop"),
+        (_('дистрибутив'), "distro"),
+        (_('версия'), "version"),
+        (_('ядро'), "kernel"),
+        (_('архитектура'), "architecture"),
+        (_('пользователь'), "user"),
+        (_('сессия'), "session_type"),
+        (_('рабочий стол'), "desktop"),
     ):
         if system.get(key):
             lines.append(f"{label}: {system[key]}")
-    lines.append(f"Flatpak: {'да' if system.get('flatpak') else 'нет'}")
+    lines.append(f"Flatpak: {_('да') if system.get('flatpak') else _('нет')}")
 
     graphics = data.get("graphics", {})
     if not graphics:
@@ -499,131 +499,128 @@ def format_report(data: dict) -> str:
             },
         }
     lines.append("")
-    lines.append("== Графическая подсистема ==")
-    _render_status(lines, "статус", data.get("statuses", {}).get("graphics", _status(graphics.get("status", "OK"), graphics.get("message", ""))))
-    lines.append(f"PyGObject: {graphics.get('pygobject') or 'не установлен'}")
-    lines.append(f"GTK4: {graphics.get('gtk') or 'недоступен'}; GDK: {graphics.get('gdk') or 'недоступен'}")
+    lines.append(_('== Графическая подсистема =='))
+    _render_status(lines, _('статус'), data.get("statuses", {}).get("graphics", _status(graphics.get("status", "OK"), graphics.get("message", ""))))
+    lines.append(f"PyGObject: {graphics.get('pygobject') or _('не установлен')}")
+    lines.append(f"GTK4: {graphics.get('gtk') or _('недоступен')}; GDK: {graphics.get('gdk') or _('недоступен')}")
     backend = graphics.get("gdk_backend", {})
     lines.append(
         "GDK backend: "
-        f"{backend.get('label', 'не определён')} (backend={backend.get('backend', 'unknown')}, "
-        f"тип={backend.get('type') or 'нет'}, XWayland={'да' if backend.get('xwayland') else 'нет'})"
+        f"{backend.get('label', _('не определён'))} (backend={backend.get('backend', 'unknown')}, "
+        f"тип={backend.get('type') or _('нет')}, XWayland={_('да') if backend.get('xwayland') else _('нет')})"
     )
     lines.append(
-        f"дисплей: DISPLAY={backend.get('display_env') or '—'}, "
-        f"WAYLAND_DISPLAY={backend.get('wayland_env') or '—'}, "
-        f"XDG_SESSION_TYPE={backend.get('session_type') or '—'}"
+        _('дисплей: DISPLAY={}, WAYLAND_DISPLAY={}, XDG_SESSION_TYPE={}').format(backend.get('display_env') or '—', backend.get('wayland_env') or '—', backend.get('session_type') or '—')
     )
     if backend.get("warning"):
-        lines.append(f"предупреждение: {backend['warning']}")
-    lines.append(f"runtime libgtk4: {'найдена' if graphics.get('runtime_library') else 'не найдена'}")
+        lines.append(_('предупреждение: {}').format(backend['warning']))
+    lines.append(f"runtime libgtk4: {_('найдена') if graphics.get('runtime_library') else _('не найдена')}")
     errors = graphics.get("errors") or {}
     for key, value in errors.items():
-        lines.append(f"ошибка {key}: {value}")
+        lines.append(_('ошибка {}: {}').format(key, value))
 
     gst = data.get("gstreamer", {})
     lines.append("")
-    lines.append("== GStreamer и мультимедиа ==")
-    _render_status(lines, "статус", data.get("statuses", {}).get("gstreamer", _status(gst.get("status", "OK"), gst.get("message", ""))))
+    lines.append(_('== GStreamer и мультимедиа =='))
+    _render_status(lines, _('статус'), data.get("statuses", {}).get("gstreamer", _status(gst.get("status", "OK"), gst.get("message", ""))))
     if gst:
-        lines.append(f"GStreamer: {gst.get('version') or 'недоступен'}")
-        lines.append(f"GstApp: {'доступен' if gst.get('gstapp') else 'недоступен'}")
-        lines.append(f"gst-inspect-1.0: {gst.get('gst_inspect') or 'не найден'}")
+        lines.append(f"GStreamer: {gst.get('version') or _('недоступен')}")
+        lines.append(f"GstApp: {_('доступен') if gst.get('gstapp') else _('недоступен')}")
+        lines.append(f"gst-inspect-1.0: {gst.get('gst_inspect') or _('не найден')}")
         for codec_name in ("hevc", "h264", "vp9", "av1", "aac", "opus"):
             codec = gst.get(codec_name, {})
             lines.append(
-                f"{codec_name.upper()}: {'доступен' if codec.get('available') else 'недоступен'} "
-                f"(кодировщики: {', '.join(codec.get('encoders') or []) or 'нет'}; "
-                f"parser: {'да' if codec.get('parser') else 'нет'})"
+                f"{codec_name.upper()}: {_('доступен') if codec.get('available') else _('недоступен')} "
+                f"(кодировщики: {', '.join(codec.get('encoders') or []) or _('нет')}; "
+                f"parser: {_('да') if codec.get('parser') else _('нет')})"
             )
         muxers = gst.get("muxers", {})
         lines.append(
-            "муксеры: "
-            + ", ".join(f"{name}={'да' if ok else 'нет'}" for name, ok in muxers.items())
+            _('муксеры: ')
+            + ", ".join(f"{name}={_('да') if ok else _('нет')}" for name, ok in muxers.items())
         )
         containers = gst.get("containers", {})
         if containers:
             lines.append(
-                "совместимые контейнеры: "
-                + ", ".join(f"{name}={'да' if ok else 'нет'}" for name, ok in containers.items())
+                _('совместимые контейнеры: ')
+                + ", ".join(f"{name}={_('да') if ok else _('нет')}" for name, ok in containers.items())
             )
-        lines.append(f"обязательные элементы отсутствуют: {', '.join(gst.get('required_missing') or []) or 'нет'}")
+        lines.append(f"обязательные элементы отсутствуют: {', '.join(gst.get('required_missing') or []) or _('нет')}")
     elements = data.get("elements", {})
     missing = [name for name, present in elements.items() if not present]
     if elements:
-        lines.append(f"элементы GStreamer: {len(elements) - len(missing)} из {len(elements)}")
+        lines.append(_('элементы GStreamer: {} из {}').format(len(elements) - len(missing), len(elements)))
         if missing:
-            lines.append(f"  отсутствуют: {', '.join(missing)}")
+            lines.append(_('  отсутствуют: {}').format(', '.join(missing)))
     else:
-        lines.append("элементы GStreamer: проверить не удалось")
+        lines.append(_('элементы GStreamer: проверить не удалось'))
 
     lines.append("")
-    lines.append("== Камеры (V4L2) ==")
-    _render_status(lines, "статус", data.get("statuses", {}).get("cameras", _status("OK", "")))
+    lines.append(_('== Камеры (V4L2) =='))
+    _render_status(lines, _('статус'), data.get("statuses", {}).get("cameras", _status("OK", "")))
     cameras = data.get("cameras", [])
-    lines.append(f"Камеры: {len(cameras)}")
+    lines.append(_('Камеры: {}').format(len(cameras)))
     for camera in cameras:
         lines.append(f"- {camera['name']} [{camera['id']}] {camera['path']}")
-        lines.append(f"  узлы: {', '.join(camera['nodes'])}; драйвер: {camera['driver']}")
+        lines.append(_('  узлы: {}; драйвер: {}').format(', '.join(camera['nodes']), camera['driver']))
         modes = camera["modes"]
         resolutions = sorted(
             {(mode["width"], mode["height"]) for mode in modes},
             key=lambda item: (item[0] * item[1], item),
         )
         formats = sorted({mode.get("format") or ("MJPG" if mode["mjpeg"] else "YUYV") for mode in modes})
-        lines.append(f"  разрешения ({len(resolutions)}): " + ", ".join(f"{w}×{h}" for w, h in resolutions))
-        lines.append(f"  форматы потока: {', '.join(formats) or 'нет'}")
+        lines.append(_('  разрешения ({}): ').format(len(resolutions)) + ", ".join(f"{w}×{h}" for w, h in resolutions))
+        lines.append(f"  форматы потока: {', '.join(formats) or _('нет')}")
         shown = ", ".join(
             f"{mode['width']}×{mode['height']}@{mode['fps']} {mode.get('format') or ('MJPG' if mode['mjpeg'] else 'YUYV')}"
             for mode in modes[:12]
         )
-        lines.append(f"  режимы ({len(modes)}): {shown}" + (" …" if len(modes) > 12 else ""))
+        lines.append(_('  режимы ({}): {}').format(len(modes), shown) + (" …" if len(modes) > 12 else ""))
         lines.append(f"  {camera['focus']['description']}")
 
     lines.append("")
-    lines.append("== Аудио ==")
-    _render_status(lines, "статус", data.get("statuses", {}).get("audio", _status("OK", "")))
+    lines.append(_('== Аудио =='))
+    _render_status(lines, _('статус'), data.get("statuses", {}).get("audio", _status("OK", "")))
     systems = data.get("audio_systems", {})
     available = systems.get("available", {})
     if available:
         lines.append(
-            "подсистемы: "
-            + ", ".join(f"{name}={'да' if ok else 'нет'}" for name, ok in available.items())
+            _('подсистемы: ')
+            + ", ".join(f"{name}={_('да') if ok else _('нет')}" for name, ok in available.items())
         )
     if systems.get("pactl_server"):
         lines.append(f"Pulse/PipeWire server: {systems['pactl_server']}")
     audio = data.get("audio", [])
-    lines.append(f"Аудиоисточники: {len(audio)}")
+    lines.append(_('Аудиоисточники: {}').format(len(audio)))
     for device in audio:
         lines.append(
-            f"- {device['name']} [{device['id']}], api={device.get('api', 'pulse')}, "
-            f"устройство {device['device']}"
+            _('- {} [{}], api={}, устройство {}').format(device['name'], device['id'], device.get('api', 'pulse'), device['device'])
         )
     if gst:
         aac = gst.get("aac", {})
         opus = gst.get("opus", {})
-        lines.append(f"AAC: {'доступен' if aac.get('available') else 'недоступен'}")
-        lines.append(f"Opus: {'доступен' if opus.get('available') else 'недоступен'}")
+        lines.append(f"AAC: {_('доступен') if aac.get('available') else _('недоступен')}")
+        lines.append(f"Opus: {_('доступен') if opus.get('available') else _('недоступен')}")
 
     lines.append("")
-    lines.append("== Кодировщики видео ==")
-    _render_status(lines, "статус", data.get("statuses", {}).get("encoders", _status("OK", "")))
+    lines.append(_('== Кодировщики видео =='))
+    _render_status(lines, _('статус'), data.get("statuses", {}).get("encoders", _status("OK", "")))
     for info in data.get("encoders", []):
-        state = "проверен" if info["verified"] else ("доступен" if info["available"] else "нет")
+        state = _('проверен') if info["verified"] else (_('доступен') if info["available"] else _('нет'))
         if info["error"]:
-            state += f", ошибка: {info['error']}"
+            state += _(', ошибка: {}').format(info['error'])
         lines.append(f"- {info['factory']}: {state}")
 
     optional = data.get("optional", {})
     lines.append("")
-    lines.append("== Необязательные компоненты ==")
-    lines.append(f"NumPy: {optional.get('numpy') or 'не установлен'}")
-    lines.append(f"OpenCV: {optional.get('opencv') or 'не установлен'}")
-    lines.append(f"ONNX Runtime: {optional.get('onnxruntime') or 'не установлен'}")
+    lines.append(_('== Необязательные компоненты =='))
+    lines.append(f"NumPy: {optional.get('numpy') or _('не установлен')}")
+    lines.append(f"OpenCV: {optional.get('opencv') or _('не установлен')}")
+    lines.append(f"ONNX Runtime: {optional.get('onnxruntime') or _('не установлен')}")
     model = optional.get("model", {})
-    lines.append(f"Модель: {'доступна' if model.get('available') else 'недоступна'} — {model.get('message', '')}")
+    lines.append(f"Модель: {_('доступна') if model.get('available') else _('недоступна')} — {model.get('message', '')}")
     blur = data.get("blur", optional.get("blur", {}))
-    lines.append(f"Размытие фона: {'доступно' if blur.get('available') else 'недоступно'} — {blur.get('message', '')}")
+    lines.append(f"Размытие фона: {_('доступно') if blur.get('available') else _('недоступно')} — {blur.get('message', '')}")
     return "\n".join(lines)
 
 
@@ -639,7 +636,7 @@ def run_diagnostics(verify_encoders: bool = False) -> int:
     report = format_report(data)
     print(report)
     path = write_report(data)
-    print(f"\nОтчёт сохранён: {path}")
+    print(_('\nОтчёт сохранён: {}').format(path))
     statuses = data.get("statuses", {})
     if any(status.get("status") == "ERROR" for status in statuses.values()):
         return 1
@@ -649,17 +646,17 @@ def run_diagnostics(verify_encoders: bool = False) -> int:
 def list_devices() -> int:
     cameras, camera_status = _safe_cameras()
     audio, audio_status = _safe_audio(cameras)
-    print(f"Камеры: {len(cameras)} ({camera_status['status']})")
+    print(_('Камеры: {} ({})').format(len(cameras), camera_status['status']))
     for camera in cameras:
         print(f"  {camera.name}: {camera.path} (id {camera.id})")
-        print(f"    режимов: {len(camera.modes)}; {camera.focus.describe()}")
-    print(f"Аудиоисточники: {len(audio)} ({audio_status['status']})")
+        print(_('    режимов: {}; {}').format(len(camera.modes), camera.focus.describe()))
+    print(_('Аудиоисточники: {} ({})').format(len(audio), audio_status['status']))
     for device in audio:
         print(f"  {device.label} [{device.api}]: {device.device}")
     encoder_list, encoder_status = _safe_encoders(False)
-    print(f"Кодировщики: {encoder_status['status']}")
+    print(_('Кодировщики: {}').format(encoder_status['status']))
     for info in encoder_list:
-        print(f"  {info['factory']}: {'есть' if info['available'] else 'нет'}")
+        print(f"  {info['factory']}: {_('есть') if info['available'] else _('нет')}")
     return 1 if camera_status["status"] == "ERROR" or audio_status["status"] == "ERROR" else 0
 
 
@@ -670,26 +667,26 @@ def self_test(seconds: int = 5, test_source: bool = True, output_dir: Path | Non
         gi.require_version("Gst", "1.0")
         from gi.repository import Gst
     except Exception as error:  # noqa: BLE001
-        print(f"GStreamer/PyGObject недоступны: {error}", file=sys.stderr)
+        print(_('GStreamer/PyGObject недоступны: {}').format(error), file=sys.stderr)
         return 2
     try:
         if not Gst.is_initialized():
             Gst.init(None)
     except Exception as error:  # noqa: BLE001
-        print(f"Не удалось инициализировать GStreamer: {error}", file=sys.stderr)
+        print(_('Не удалось инициализировать GStreamer: {}').format(error), file=sys.stderr)
         return 2
     camera = None
     if not test_source:
         cameras, camera_status = _safe_cameras()
         if not cameras:
-            print(f"Камера не найдена ({camera_status['message']})", file=sys.stderr)
+            print(_('Камера не найдена ({})').format(camera_status['message']), file=sys.stderr)
             return 2
         camera = cameras[0]
     try:
         encoder_info = importlib.import_module("camera_recorder.video.encoders")
         info = encoder_info.select("auto")
     except Exception as error:  # noqa: BLE001
-        print(f"Не найден работоспособный видеокодировщик: {error}", file=sys.stderr)
+        print(_('Не найден работоспособный видеокодировщик: {}').format(error), file=sys.stderr)
         return 2
     directory = output_dir or default_output_dir()
     if not directory.is_dir():
@@ -703,7 +700,7 @@ def self_test(seconds: int = 5, test_source: bool = True, output_dir: Path | Non
         if camera is not None:
             source = Gst.ElementFactory.make("v4l2src", "source")
             if source is None:
-                raise RuntimeError("элемент v4l2src недоступен")
+                raise RuntimeError(_('элемент v4l2src недоступен'))
             source.set_property("device", camera.path)
             source.set_property("do-timestamp", True)
             mode = next((item for item in camera.modes if item.width <= 1280), camera.modes[0])
@@ -720,7 +717,7 @@ def self_test(seconds: int = 5, test_source: bool = True, output_dir: Path | Non
         else:
             source = Gst.ElementFactory.make("videotestsrc", "source")
             if source is None:
-                raise RuntimeError("элемент videotestsrc недоступен")
+                raise RuntimeError(_('элемент videotestsrc недоступен'))
             source.set_property("is-live", True)
             source.set_property("pattern", "smpte")
             elements.append(source)
@@ -731,67 +728,67 @@ def self_test(seconds: int = 5, test_source: bool = True, output_dir: Path | Non
         elements.append(Gst.ElementFactory.make("videoconvert", "convert"))
         encoder = Gst.ElementFactory.make(info.factory, "encoder")
         if encoder is None:
-            raise RuntimeError(f"элемент {info.factory} недоступен")
+            raise RuntimeError(_('элемент {} недоступен').format(info.factory))
         if encoder.find_property("bitrate") is not None:
             encoder.set_property("bitrate", 500)
         elements.append(encoder)
         elements.append(Gst.ElementFactory.make(info.parser, "parser"))
         mux = Gst.ElementFactory.make("mp4mux", "mux")
         if mux is None:
-            raise RuntimeError("элемент mp4mux недоступен")
+            raise RuntimeError(_('элемент mp4mux недоступен'))
         elements.append(mux)
         sink = Gst.ElementFactory.make("filesink", "sink")
         if sink is None:
-            raise RuntimeError("элемент filesink недоступен")
+            raise RuntimeError(_('элемент filesink недоступен'))
         sink.set_property("location", str(part))
         sink.set_property("sync", False)
         elements.append(sink)
 
         for element in elements:
             if element is None or not pipeline.add(element):
-                raise RuntimeError("Не удалось собрать pipeline self-test")
+                raise RuntimeError(_('Не удалось собрать pipeline self-test'))
         for left, right in zip(elements, elements[1:]):
             if not left.link(right):
-                raise RuntimeError(f"Не удалось связать {left.get_name()} → {right.get_name()}")
+                raise RuntimeError(_('Не удалось связать {} → {}').format(left.get_name(), right.get_name()))
 
         if audio:
             audio_module = importlib.import_module("camera_recorder.audio")
             devices = discover_audio([camera] if camera is not None else [])
             if not devices:
-                raise RuntimeError("микрофоны не обнаружены")
+                raise RuntimeError(_('микрофоны не обнаружены'))
             device = devices[0]
             audio_module.build_audio_branch(
                 pipeline, device, 100, mux, codec="aac", bitrate_kbps=128
             )
-            print(f"Аудио: {device.label} [{device.api}]")
+            print(_('Аудио: {} [{}]').format(device.label, device.api))
 
         result = pipeline.set_state(Gst.State.PLAYING)
         bus = pipeline.get_bus()
         if result == Gst.StateChangeReturn.FAILURE:
-            raise RuntimeError("pipeline self-test не запустился")
+            raise RuntimeError(_('pipeline self-test не запустился'))
         deadline = time.monotonic() + max(1, seconds)
         while time.monotonic() < deadline:
             message = bus.timed_pop_filtered(100 * Gst.MSECOND, Gst.MessageType.ERROR)
             if message is not None:
                 error, debug = message.parse_error()
-                raise RuntimeError(f"Ошибка pipeline: {error.message} ({debug})")
+                raise RuntimeError(_('Ошибка pipeline: {} ({})').format(error.message, debug))
         pipeline.send_event(Gst.Event.new_eos())
         message = bus.timed_pop_filtered(20 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR)
         if message is not None and message.type == Gst.MessageType.ERROR:
             error, debug = message.parse_error()
-            raise RuntimeError(f"Ошибка pipeline: {error.message} ({debug})")
+            raise RuntimeError(_('Ошибка pipeline: {} ({})').format(error.message, debug))
         pipeline.set_state(Gst.State.NULL)
         if message is None or message.type != Gst.MessageType.EOS:
-            raise RuntimeError("EOS не получен: MP4 не финализирован")
+            raise RuntimeError(_('EOS не получен: MP4 не финализирован'))
         if not part.exists() or part.stat().st_size == 0:
-            raise RuntimeError("Файл записи пуст")
+            raise RuntimeError(_('Файл записи пуст'))
         part.replace(path)
     except Exception as error:  # noqa: BLE001
         pipeline.set_state(Gst.State.NULL)
         part.unlink(missing_ok=True)
         print(str(error), file=sys.stderr)
         return 3
-    print(f"Запись: {path} ({human_bytes(path.stat().st_size)}), кодировщик {info.factory}")
+    print(_('Запись: {} ({}), кодировщик {}').format(path, human_bytes(path.stat().st_size), info.factory))
     ffprobe = shutil.which("ffprobe")
     if ffprobe:
         result = subprocess.run(

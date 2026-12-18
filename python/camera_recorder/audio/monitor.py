@@ -1,6 +1,7 @@
 """Фоновый монитор уровня аудиоисточника для индикации вне записи."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import logging
 import threading
@@ -61,7 +62,7 @@ class AudioLevelMonitor:
     def _make(self, factory: str, name: str) -> Gst.Element:
         element = Gst.ElementFactory.make(factory, name)
         if element is None:
-            raise RuntimeError(f"Не найден элемент GStreamer «{factory}» для индикатора уровня")
+            raise RuntimeError(_('Не найден элемент GStreamer «{}» для индикатора уровня').format(factory))
         return element
 
     def start(self) -> None:
@@ -71,7 +72,7 @@ class AudioLevelMonitor:
         if self.device.device:
             if source.find_property("device") is None:
                 pipeline.set_state(Gst.State.NULL)
-                raise RuntimeError(f"Источник {factory} не поддерживает выбор устройства")
+                raise RuntimeError(_('Источник {} не поддерживает выбор устройства').format(factory))
             source.set_property("device", self.device.device)
         source.set_property("do-timestamp", True)
         convert = self._make("audioconvert", "monitor-convert")
@@ -90,11 +91,11 @@ class AudioLevelMonitor:
         for element in elements:
             if not pipeline.add(element):
                 pipeline.set_state(Gst.State.NULL)
-                raise RuntimeError(f"Не удалось добавить {element.get_name()}")
+                raise RuntimeError(_('Не удалось добавить {}').format(element.get_name()))
         for left, right in zip(elements, elements[1:]):
             if not left.link(right):
                 pipeline.set_state(Gst.State.NULL)
-                raise RuntimeError(f"Не удалось связать {left.get_name()} → {right.get_name()}")
+                raise RuntimeError(_('Не удалось связать {} → {}').format(left.get_name(), right.get_name()))
         bus = pipeline.get_bus()
         bus.set_sync_handler(self._on_bus_message)
         with self._lock:
@@ -105,12 +106,12 @@ class AudioLevelMonitor:
         result = pipeline.set_state(Gst.State.PLAYING)
         if result == Gst.StateChangeReturn.FAILURE:
             self.stop()
-            raise RuntimeError("Не удалось запустить монитор уровня аудиоисточника")
+            raise RuntimeError(_('Не удалось запустить монитор уровня аудиоисточника'))
         if result == Gst.StateChangeReturn.ASYNC:
             state_result, state, _pending = pipeline.get_state(2 * Gst.SECOND)
             if state_result == Gst.StateChangeReturn.FAILURE or state != Gst.State.PLAYING:
                 self.stop()
-                raise RuntimeError("Аудиоисточник не перешёл в состояние PLAYING")
+                raise RuntimeError(_('Аудиоисточник не перешёл в состояние PLAYING'))
         with self._lock:
             error = self._error
         if error:

@@ -10,7 +10,7 @@
 
 | Версия | Статус |
 |---|---|
-| 0.3.0 | Текущая версия исходного кода; сообщения об уязвимостях принимаются |
+| 0.3.1 | Текущая версия исходного кода; сообщения об уязвимостях принимаются |
 | 0.2.5 и ранее | Исторические версии; исправления не гарантируются |
 
 ### Сообщение об уязвимости
@@ -63,7 +63,7 @@ Camera Recorder работает локально и не предоставля
 
 | Version | Status |
 |---|---|
-| 0.3.0 | Current source version; security reports are accepted |
+| 0.3.1 | Current source version; security reports are accepted |
 | 0.2.5 and earlier | Historical; fixes are not guaranteed |
 
 ### Reporting a vulnerability

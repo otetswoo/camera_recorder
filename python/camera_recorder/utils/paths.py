@@ -1,6 +1,7 @@
 """XDG-пути и общие файловые помощники."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import os
 import subprocess
@@ -125,7 +126,7 @@ def default_output_dir() -> Path:
     videos = xdg_videos_dir()
     if videos is not None and videos.is_dir():
         return videos
-    for name in ("Videos", "Видео"):
+    for name in ("Videos", _('Видео')):
         candidate = home() / name
         if candidate.is_dir():
             return candidate
@@ -161,11 +162,11 @@ def part_path_for(final_path: Path) -> Path:
 
 def human_bytes(size: int | float) -> str:
     value = float(size)
-    for unit in ("Б", "КиБ", "МиБ", "ГиБ", "ТиБ"):
-        if value < 1024.0 or unit == "ТиБ":
-            return f"{value:.0f} {unit}" if unit == "Б" else f"{value:.1f} {unit}"
+    for unit in (_('Б'), _('КиБ'), _('МиБ'), _('ГиБ'), _('ТиБ')):
+        if value < 1024.0 or unit == _('ТиБ'):
+            return f"{value:.0f} {unit}" if unit == _('Б') else f"{value:.1f} {unit}"
         value /= 1024.0
-    return f"{value:.1f} ТиБ"
+    return _('{:.1f} ТиБ').format(value)
 
 
 def free_space_bytes(path: Path) -> int | None:

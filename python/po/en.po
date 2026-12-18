@@ -1,0 +1,1401 @@
+msgid ""
+msgstr "Project-Id-Version: Camera Recorder 0.3.1\nReport-Msgid-Bugs-To: https://github.com/otetswoo/camera_recorder/issues\nPOT-Creation-Date: 2026-12-18 12:00+0300\nPO-Revision-Date: 2026-12-18 12:00+0300\nLast-Translator: Camera Recorder Team\nLanguage-Team: en\nLanguage: en\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "{} (по умолчанию)"
+msgstr "{} (default)"
+
+msgid "неподдерживаемый API аудиоисточника: {}"
+msgstr "unsupported audio source API: {}"
+
+msgid "камера {}"
+msgstr "camera {}"
+
+msgid "USB-микрофон"
+msgstr "USB microphone"
+
+msgid "Аудиовход Realtek"
+msgstr "Realtek audio input"
+
+msgid "Встроенный микрофон ноутбука"
+msgstr "Laptop built-in microphone"
+
+msgid "не удалось связать аудиоисточник"
+msgstr "failed to link audio source"
+
+msgid "{} — Встроенный микрофон"
+msgstr "{} — Built-in microphone"
+
+msgid "Микрофон"
+msgstr "Microphone"
+
+msgid "{} — USB-микрофон"
+msgstr "{} — USB microphone"
+
+msgid "элемент {} недоступен в GStreamer"
+msgstr "GStreamer element {} is unavailable"
+
+msgid "состояние {}"
+msgstr "state {}"
+
+msgid "источник {} не поддерживает выбор устройства"
+msgstr "source {} does not support device selection"
+
+msgid "Не удалось запустить монитор уровня аудиоисточника"
+msgstr "Failed to start audio source level monitor"
+
+msgid "Аудиоисточник не перешёл в состояние PLAYING"
+msgstr "Audio source did not enter PLAYING state"
+
+msgid "Не найден элемент GStreamer «{}» для индикатора уровня"
+msgstr "GStreamer element «{}» not found for level indicator"
+
+msgid "Источник {} не поддерживает выбор устройства"
+msgstr "Source {} does not support device selection"
+
+msgid "Не удалось добавить {}"
+msgstr "Failed to add {}"
+
+msgid "Не удалось связать {} → {}"
+msgstr "Failed to link {} → {}"
+
+msgid "Не найден {}-кодировщик или парсер GStreamer"
+msgstr "{} encoder or GStreamer parser not found"
+
+msgid "Не хватает элементов аудиоветки GStreamer: "
+msgstr "Missing GStreamer audio branch elements: "
+
+msgid "Не найден GStreamer-элемент {} для аудиоисточника {}; установите gst-plugins-base1.0 (ALT) или gstreamer1.0-plugins-base (Debian/Ubuntu)"
+msgstr "GStreamer element {} not found for audio source {}; install gst-plugins-base1.0 (ALT) or gstreamer1.0-plugins-base (Debian/Ubuntu)"
+
+msgid "не удалось добавить {}"
+msgstr "failed to add {}"
+
+msgid "не удалось связать {} → {}"
+msgstr "failed to link {} → {}"
+
+msgid "не удалось подключить звук {} к {}"
+msgstr "failed to connect audio {} to {}"
+
+msgid "камера не поддерживает ручной фокус"
+msgstr "camera does not support manual focus"
+
+msgid "неизвестная операция фокуса: {}"
+msgstr "unknown focus operation: {}"
+
+msgid "камера не ответила за {:.0f} с; окно остаётся управляемым"
+msgstr "camera did not respond within {:.0f} s; the window remains responsive"
+
+msgid "нет"
+msgstr "no"
+
+msgid ", неактивен"
+msgstr ", inactive"
+
+msgid "фокус: авто {}; ручной {}"
+msgstr "focus: auto {}; manual {}"
+
+msgid "камера не поддерживает переключение автофокуса"
+msgstr "camera does not support autofocus switching"
+
+msgid "фокус: ошибка чтения ({})"
+msgstr "focus: read error ({})"
+
+msgid "{} ({}..{}, шаг {}, текущее {}{})"
+msgstr "{} ({}..{}, step {}, current {}{})"
+
+msgid "камера занята: остановите запись и повторите"
+msgstr "camera is busy: stop recording and try again"
+
+msgid "нет доступа к управлению камерой"
+msgstr "no permission to control camera"
+
+msgid "камера отклонила значение фокуса"
+msgstr "camera rejected focus value"
+
+msgid "установлен"
+msgstr "set"
+
+msgid "не определён"
+msgstr "not detected"
+
+msgid "графическое соединение недоступно"
+msgstr "graphical connection unavailable"
+
+msgid "нативный Wayland"
+msgstr "native Wayland"
+
+msgid "нативный X11 (Xorg)"
+msgstr "native X11 (Xorg)"
+
+msgid "Переменная GDK_BACKEND={} задана извне; приложение её не устанавливает."
+msgstr "GDK_BACKEND={} is set externally; the application does not set it."
+
+msgid "Не установлен PyGObject (модуль gi): {}. {}."
+msgstr "PyGObject (gi module) is not installed: {}. {}."
+
+msgid " Библиотека GTK4 "
+msgstr " GTK4 library "
+
+msgid "Недоступен GI typelib {}-{}: {}.{} Нужен пакет GIR typelib, а не только runtime-библиотека. {}."
+msgstr "GI typelib {}-{} is unavailable: {}.{} Install the GIR typelib package, not just the runtime library. {}."
+
+msgid "Не удалось загрузить {}-{}: {}.{} {}."
+msgstr "Failed to load {}-{}: {}.{} {}."
+
+msgid "X11 через XWayland"
+msgstr "X11 via XWayland"
+
+msgid "GDK выбрал X11 при доступной Wayland-сессии или WAYLAND_DISPLAY"
+msgstr "GDK selected X11 while a Wayland session or WAYLAND_DISPLAY was available"
+
+msgid "найдена"
+msgstr "found"
+
+msgid "не найдена"
+msgstr "not found"
+
+msgid "Файл настроек имеет неверный формат. Использованы значения по умолчанию."
+msgstr "Settings file has an invalid format. Defaults are used."
+
+msgid "Файл настроек повреждён. Использованы значения по умолчанию."
+msgstr "Settings file is corrupted. Defaults are used."
+
+msgid "Файл настроек недоступен ({}). Использованы значения по умолчанию."
+msgstr "Settings file is unavailable ({}). Defaults are used."
+
+msgid "Недоступен GstApp-1.0 (установите libgst-plugins1.0-gir в ALT или gir1.2-gst-plugins-base-1.0 в Debian/Ubuntu)"
+msgstr "GstApp-1.0 is unavailable (install libgst-plugins1.0-gir on ALT or gir1.2-gst-plugins-base-1.0 on Debian/Ubuntu)"
+
+msgid "== Система =="
+msgstr "== System =="
+
+msgid "== Графическая подсистема =="
+msgstr "== Graphics =="
+
+msgid "статус"
+msgstr "status"
+
+msgid "== GStreamer и мультимедиа =="
+msgstr "== GStreamer and multimedia =="
+
+msgid "== Камеры (V4L2) =="
+msgstr "== Cameras (V4L2) =="
+
+msgid "== Аудио =="
+msgstr "== Audio =="
+
+msgid "== Кодировщики видео =="
+msgstr "== Video encoders =="
+
+msgid "== Необязательные компоненты =="
+msgstr "== Optional components =="
+
+msgid "дистрибутив"
+msgstr "distribution"
+
+msgid "версия"
+msgstr "version"
+
+msgid "ядро"
+msgstr "kernel"
+
+msgid "архитектура"
+msgstr "architecture"
+
+msgid "пользователь"
+msgstr "user"
+
+msgid "сессия"
+msgstr "session"
+
+msgid "рабочий стол"
+msgstr "desktop"
+
+msgid "элементы GStreamer: проверить не удалось"
+msgstr "GStreamer elements: could not check"
+
+msgid "проверен"
+msgstr "verified"
+
+msgid "GStreamer/PyGObject недоступны: {}"
+msgstr "GStreamer/PyGObject unavailable: {}"
+
+msgid "Не хватает обязательных элементов: "
+msgstr "Missing required elements: "
+
+msgid "Нет доступного видеокодека или MP4 muxer"
+msgstr "No available video codec or MP4 muxer"
+
+msgid "Не установлен PyGObject: {}"
+msgstr "PyGObject is not installed: {}"
+
+msgid "Не найдено ни одного кодировщика H.264/HEVC"
+msgstr "No H.264/HEVC encoder found"
+
+msgid "Ни один кодировщик не прошёл проверку"
+msgstr "No encoder passed verification"
+
+msgid "V4L2-камеры не обнаружены"
+msgstr "No V4L2 cameras detected"
+
+msgid "Микрофоны не обнаружены"
+msgstr "No microphones detected"
+
+msgid "Camera Recorder {} — диагностика"
+msgstr "Camera Recorder {} — diagnostics"
+
+msgid "дисплей: DISPLAY={}, WAYLAND_DISPLAY={}, XDG_SESSION_TYPE={}"
+msgstr "display: DISPLAY={}, WAYLAND_DISPLAY={}, XDG_SESSION_TYPE={}"
+
+msgid "муксеры: "
+msgstr "muxers: "
+
+msgid "Камеры: {}"
+msgstr "Cameras: {}"
+
+msgid "подсистемы: "
+msgstr "subsystems: "
+
+msgid "Аудиоисточники: {}"
+msgstr "Audio sources: {}"
+
+msgid "доступен"
+msgstr "available"
+
+msgid "\nОтчёт сохранён: {}"
+msgstr "\nReport saved: {}"
+
+msgid "Камеры: {} ({})"
+msgstr "Cameras: {} ({})"
+
+msgid "Аудиоисточники: {} ({})"
+msgstr "Audio sources: {} ({})"
+
+msgid "Кодировщики: {}"
+msgstr "Encoders: {}"
+
+msgid "элемент mp4mux недоступен"
+msgstr "mp4mux element is unavailable"
+
+msgid "элемент filesink недоступен"
+msgstr "filesink element is unavailable"
+
+msgid "pipeline self-test не запустился"
+msgstr "self-test pipeline did not start"
+
+msgid "EOS не получен: MP4 не финализирован"
+msgstr "EOS not received: MP4 was not finalized"
+
+msgid "Файл записи пуст"
+msgstr "Recording file is empty"
+
+msgid "Запись: {} ({}), кодировщик {}"
+msgstr "Recording: {} ({}), encoder {}"
+
+msgid "H.264 недоступен"
+msgstr "H.264 is unavailable"
+
+msgid "Недоступен GstApp-1.0. В ALT Linux установите libgst-plugins1.0-gir, в Debian/Ubuntu — gir1.2-gst-plugins-base-1.0."
+msgstr "GstApp-1.0 is unavailable. On ALT Linux install libgst-plugins1.0-gir, on Debian/Ubuntu install gir1.2-gst-plugins-base-1.0."
+
+msgid "Доступно кодировщиков: {}"
+msgstr "Available encoders: {}"
+
+msgid "Найдено камер: {}"
+msgstr "Cameras found: {}"
+
+msgid "Найдено источников звука: {}"
+msgstr "Audio sources found: {}"
+
+msgid "да"
+msgstr "yes"
+
+msgid "не установлен"
+msgstr "not installed"
+
+msgid "недоступен"
+msgstr "unavailable"
+
+msgid "предупреждение: {}"
+msgstr "warning: {}"
+
+msgid "ошибка {}: {}"
+msgstr "error {}: {}"
+
+msgid "совместимые контейнеры: "
+msgstr "compatible containers: "
+
+msgid "элементы GStreamer: {} из {}"
+msgstr "GStreamer elements: {} of {}"
+
+msgid "  узлы: {}; драйвер: {}"
+msgstr "  nodes: {}; driver: {}"
+
+msgid "- {} [{}], api={}, устройство {}"
+msgstr "- {} [{}], api={}, device {}"
+
+msgid ", ошибка: {}"
+msgstr ", error: {}"
+
+msgid "доступна"
+msgstr "available"
+
+msgid "недоступна"
+msgstr "unavailable"
+
+msgid "доступно"
+msgstr "available"
+
+msgid "недоступно"
+msgstr "unavailable"
+
+msgid "    режимов: {}; {}"
+msgstr "    modes: {}; {}"
+
+msgid "элемент v4l2src недоступен"
+msgstr "v4l2src element is unavailable"
+
+msgid "элемент videotestsrc недоступен"
+msgstr "videotestsrc element is unavailable"
+
+msgid "Не удалось собрать pipeline self-test"
+msgstr "Failed to build self-test pipeline"
+
+msgid "микрофоны не обнаружены"
+msgstr "no microphones detected"
+
+msgid "AAC-кодировщик недоступен"
+msgstr "AAC encoder is unavailable"
+
+msgid "нет Gtk-4.0"
+msgstr "no Gtk-4.0"
+
+msgid "GTK4 доступен, но графическая сессия не обнаружена"
+msgstr "GTK4 is available, but no graphical session was detected"
+
+msgid "модуль размытия недоступен: {}"
+msgstr "blur module unavailable: {}"
+
+msgid "GStreamer недоступен: {}"
+msgstr "GStreamer unavailable: {}"
+
+msgid "не найден"
+msgstr "not found"
+
+msgid "  отсутствуют: {}"
+msgstr "  missing: {}"
+
+msgid "  разрешения ({}): "
+msgstr "  resolutions ({}): "
+
+msgid "  режимы ({}): {}"
+msgstr "  modes ({}): {}"
+
+msgid "есть"
+msgstr "yes"
+
+msgid "Не удалось инициализировать GStreamer: {}"
+msgstr "Failed to initialize GStreamer: {}"
+
+msgid "Камера не найдена ({})"
+msgstr "Camera not found ({})"
+
+msgid "Не найден работоспособный видеокодировщик: {}"
+msgstr "No working video encoder found: {}"
+
+msgid "элемент {} недоступен"
+msgstr "element {} is unavailable"
+
+msgid "Аудио: {} [{}]"
+msgstr "Audio: {} [{}]"
+
+msgid "Ошибка pipeline: {} ({})"
+msgstr "Pipeline error: {} ({})"
+
+msgid "только H.264/AAC"
+msgstr "H.264/AAC only"
+
+msgid "нет Gst-1.0"
+msgstr "no Gst-1.0"
+
+msgid "Фактически используется X11 через XWayland, а не нативный Wayland"
+msgstr "X11 via XWayland is actually used instead of native Wayland"
+
+msgid "Не удалось проверить кодировщики: {}"
+msgstr "Failed to verify encoders: {}"
+
+msgid "Ошибка обнаружения камер: {}"
+msgstr "Camera discovery error: {}"
+
+msgid "Устройство камеры отсутствует: {}"
+msgstr "Camera device is missing: {}"
+
+msgid "Ошибка обнаружения аудио: {}"
+msgstr "Audio discovery error: {}"
+
+msgid "GStreamer, MP4, H.264 и AAC доступны; дополнительно: {}"
+msgstr "GStreamer, MP4, H.264 and AAC are available; additionally: {}"
+
+msgid "Фактический backend: {}"
+msgstr "Actual backend: {}"
+
+msgid "Для размытия фона не установлен numpy (python3-module-numpy)."
+msgstr "numpy is not installed for background blur (python3-module-numpy)."
+
+msgid "Для размытия фона установите OpenCV (python3-module-opencv) или проверьте его зависимости: {}: {}"
+msgstr "Install OpenCV for background blur (python3-module-opencv) or check its dependencies: {}: {}"
+
+msgid "Модель сегментации не найдена: {}. Установите пакет данных camera-recorder-models."
+msgstr "Segmentation model not found: {}. Install the camera-recorder-models data package."
+
+msgid "модель: {} ({} Б)"
+msgstr "model: {} ({} B)"
+
+msgid "Контрольная сумма модели не совпадает: {}… Файл повреждён или заменён."
+msgstr "Model checksum mismatch: {}… The file is damaged or was replaced."
+
+msgid "Для размытия фона нужен OpenCV (python3-module-opencv) или ONNX Runtime, а также локальная модель."
+msgstr "Background blur requires OpenCV (python3-module-opencv) or ONNX Runtime, plus a local model."
+
+msgid "не установлен NumPy"
+msgstr "NumPy is not installed"
+
+msgid "версия неизвестна"
+msgstr "version unknown"
+
+msgid "модель {} ({} Б)"
+msgstr "model {} ({} B)"
+
+msgid "не установлен numpy ({})"
+msgstr "numpy is not installed ({})"
+
+msgid "не установлены OpenCV и ONNX Runtime"
+msgstr "OpenCV and ONNX Runtime are not installed"
+
+msgid "модель {}, {}"
+msgstr "model {}, {}"
+
+msgid "Неожиданная форма маски: {}"
+msgstr "Unexpected mask shape: {}"
+
+msgid "Camera Recorder запускается"
+msgstr "Camera Recorder is starting"
+
+msgid "отчёт об окружении и устройствах"
+msgstr "report on environment and devices"
+
+msgid "проверить кодировщики тестовым запуском"
+msgstr "verify encoders with a test run"
+
+msgid "краткий список камер и микрофонов"
+msgstr "short list of cameras and microphones"
+
+msgid "записать тестовый файл без интерфейса"
+msgstr "record a test file without the interface"
+
+msgid "проверить окно и минималистичный режим"
+msgstr "check the window and minimalist mode"
+
+msgid "длительность self-test, секунды"
+msgstr "self-test duration, seconds"
+
+msgid "использовать videotestsrc вместо камеры"
+msgstr "use videotestsrc instead of a camera"
+
+msgid "записывать звук в self-test и GUI-проверке"
+msgstr "record audio in self-test and GUI check"
+
+msgid "каталог для self-test"
+msgstr "directory for self-test"
+
+msgid "сбросить пользовательские настройки к значениям по умолчанию (файл будет перезаписан)"
+msgstr "reset user settings to defaults (the file will be overwritten)"
+
+msgid "подробный журнал"
+msgstr "verbose log"
+
+msgid "Camera Recorder не может запустить интерфейс."
+msgstr "Camera Recorder cannot start the interface."
+
+msgid "Проверьте окружение без запуска GUI: python3 -m camera_recorder --diagnostics"
+msgstr "Check the environment without starting the GUI: python3 -m camera_recorder --diagnostics"
+
+msgid "Настройки сброшены: {}"
+msgstr "Settings reset: {}"
+
+msgid "Выбор камеры"
+msgstr "Camera selection"
+
+msgid "Настройки"
+msgstr "Settings"
+
+msgid "Минималистичный режим (F11)"
+msgstr "Minimalist mode (F11)"
+
+msgid "Микрофон отключён"
+msgstr "Microphone is off"
+
+msgid "Применение режима камеры…"
+msgstr "Applying camera mode…"
+
+msgid "Переключение режима…"
+msgstr "Switching mode…"
+
+msgid "Подготовка записи…"
+msgstr "Preparing recording…"
+
+msgid "Остановка записи…"
+msgstr "Stopping recording…"
+
+msgid "видеобитрейт"
+msgstr "video bitrate"
+
+msgid "видеокодек"
+msgstr "video codec"
+
+msgid "контейнер"
+msgstr "container"
+
+msgid "аудиокодек"
+msgstr "audio codec"
+
+msgid "аудиобитрейт"
+msgstr "audio bitrate"
+
+msgid "кодировщик"
+msgstr "encoder"
+
+msgid "Язык интерфейса будет применён после перезапуска приложения."
+msgstr "Interface language will be applied after restarting the application."
+
+msgid "запись звука"
+msgstr "audio recording"
+
+msgid "микрофон"
+msgstr "microphone"
+
+msgid "Камеры не найдены. Подключите камеру."
+msgstr "No cameras found. Connect a camera."
+
+msgid "Камеры не найдены"
+msgstr "No cameras found"
+
+msgid "Во время записи камеру сменить нельзя — остановите запись."
+msgstr "Cannot switch cameras while recording — stop recording first."
+
+msgid "Сначала выберите камеру"
+msgstr "Select a camera first"
+
+msgid "Во время записи или переключения режим камеры изменить нельзя — остановите запись."
+msgstr "Cannot change camera mode while recording or switching — stop recording first."
+
+msgid "Во время записи режим камеры изменить нельзя — остановите запись."
+msgstr "Cannot change camera mode while recording — stop recording first."
+
+msgid "Остановить запись"
+msgstr "Stop recording"
+
+msgid "Начать запись"
+msgstr "Start recording"
+
+msgid "0 Б"
+msgstr "0 B"
+
+msgid "выкл"
+msgstr "off"
+
+msgid "Фокус: камера не сообщила установленное значение"
+msgstr "Focus: camera did not report the configured value"
+
+msgid "Во время записи профиль изменить нельзя — остановите запись."
+msgstr "Cannot change profile while recording — stop recording first."
+
+msgid "Размытие недоступно: {}"
+msgstr "Blur unavailable: {}"
+
+msgid "Режим: {}"
+msgstr "Mode: {}"
+
+msgid "Нет работоспособных кодировщиков H.264/H.265"
+msgstr "No working H.264/H.265 encoders"
+
+msgid "Выбранный микрофон не найден, используется другой"
+msgstr "Selected microphone was not found; another one is used"
+
+msgid "авто"
+msgstr "auto"
+
+msgid "Поток: {}"
+msgstr "Stream: {}"
+
+msgid "Выбранный кодировщик несовместим с новым контейнером; выбран автоматический выбор"
+msgstr "Selected encoder is incompatible with the new container; automatic selection is used"
+
+msgid "Аудиокодек недоступен"
+msgstr "Audio codec is unavailable"
+
+msgid "Кодировщик несовместим с выбранной комбинацией"
+msgstr "Encoder is incompatible with the selected combination"
+
+msgid "обработка размытия остановлена: {}"
+msgstr "blur processing stopped: {}"
+
+msgid "Размытие остановлено: {}"
+msgstr "Blur stopped: {}"
+
+msgid "Поиск камер…"
+msgstr "Searching for cameras…"
+
+msgid "Не удалось получить список камер: {}"
+msgstr "Failed to get camera list: {}"
+
+msgid "Выбор камеры: {}"
+msgstr "Camera selection: {}"
+
+msgid "Камера {} не сообщила доступные режимы"
+msgstr "Camera {} did not report available modes"
+
+msgid "Нет совместимой комбинации контейнера и кодеков GStreamer"
+msgstr "No compatible GStreamer container and codec combination"
+
+msgid "Звук недоступен ({}); запись без звука"
+msgstr "Audio unavailable ({}); recording without sound"
+
+msgid "{:.0f} Кбит/с"
+msgstr "{:.0f} kbps"
+
+msgid "вкл ({})"
+msgstr "on ({})"
+
+msgid "Камера: {}"
+msgstr "Camera: {}"
+
+msgid "Кодек: {} · {} (.{})"
+msgstr "Codec: {} · {} (.{})"
+
+msgid "Файл: {} · Время: {} · Битрейт: {}"
+msgstr "File: {} · Time: {} · Bitrate: {}"
+
+msgid "Звук: {}"
+msgstr "Audio: {}"
+
+msgid "Фокус: {}"
+msgstr "Focus: {}"
+
+msgid "Не удалось изменить автофокус: {}"
+msgstr "Failed to change autofocus: {}"
+
+msgid "Не удалось изменить фокус: {}"
+msgstr "Failed to change focus: {}"
+
+msgid "Профиль: {}"
+msgstr "Profile: {}"
+
+msgid "Во время записи нельзя изменить {} — остановите запись."
+msgstr "Cannot change {} while recording — stop recording first."
+
+msgid "Нет доступного аудиокодека для {}"
+msgstr "No audio codec available for {}"
+
+msgid "Нет доступной комбинации контейнера и кодеков GStreamer"
+msgstr "No available GStreamer container and codec combination"
+
+msgid "Нет доступного видеокодека GStreamer"
+msgstr "No available GStreamer video codec"
+
+msgid "Нет доступного аудиокодека для контейнера {}"
+msgstr "No audio codec available for container {}"
+
+msgid "Режим {} не применён: {}. Выберите другой доступный режим."
+msgstr "Mode {} was not applied: {}. Choose another available mode."
+
+msgid "{}: предпросмотр запущен"
+msgstr "{}: preview started"
+
+msgid "Запись не началась: {}"
+msgstr "Recording did not start: {}"
+
+msgid "Запись: {}"
+msgstr "Recording: {}"
+
+msgid "Ошибка остановки записи: {}"
+msgstr "Failed to stop recording: {}"
+
+msgid "ошибка: {}"
+msgstr "error: {}"
+
+msgid "Не удалось сохранить настройки: {}"
+msgstr "Failed to save settings: {}"
+
+msgid "Фокус: камера установила {} вместо {}"
+msgstr "Focus: camera set {} instead of {}"
+
+msgid "Для контейнера {} выбран аудиокодек {}"
+msgstr "Audio codec {} selected for container {}"
+
+msgid "Выберите совместимый контейнер для автоматического кодека: "
+msgstr "Choose a compatible container for the automatic codec: "
+
+msgid "Кодировщик несовместим с {}; выбран автоматический выбор"
+msgstr "Encoder is incompatible with {}; automatic selection is used"
+
+msgid "Контейнер {} несовместим с выбранным кодеком"
+msgstr "Container {} is incompatible with the selected codec"
+
+msgid "Сохранённый режим камеры недоступен ({}); выбран совместимый {}"
+msgstr "Saved camera mode is unavailable ({}); selected compatible {}"
+
+msgid "Микрофон недоступен ({}); запись без звука"
+msgstr "Microphone unavailable ({}); recording without sound"
+
+msgid "Сохранено: {}"
+msgstr "Saved: {}"
+
+msgid "микрофон не найден"
+msgstr "microphone not found"
+
+msgid "Видеокодек {} недоступен в GStreamer"
+msgstr "Video codec {} is unavailable in GStreamer"
+
+msgid "Контейнер {} несовместим с {}; выбран {}"
+msgstr "Container {} is incompatible with {}; {} selected"
+
+msgid "Видеокодек {} несовместим с контейнером {}. Доступные контейнеры: {}"
+msgstr "Video codec {} is incompatible with container {}. Available containers: {}"
+
+msgid "Микрофон включён, ожидание записи"
+msgstr "Microphone is on, waiting to record"
+
+msgid "Микрофон включён, звуковой активности нет"
+msgstr "Microphone is on, no audio activity"
+
+msgid "Микрофон: есть звуковой сигнал"
+msgstr "Microphone: audio signal detected"
+
+msgid "Микрофон включён, проверка устройства…"
+msgstr "Microphone is on, checking device…"
+
+msgid "устройство недоступно"
+msgstr "device unavailable"
+
+msgid "Микрофон не найден"
+msgstr "Microphone not found"
+
+msgid "Ошибка аудиоустройства: {}"
+msgstr "Audio device error: {}"
+
+msgid "Выйти из минималистичного режима (Esc)"
+msgstr "Exit minimalist mode (Esc)"
+
+msgid "Микрофон: перегрузка"
+msgstr "Microphone: overload"
+
+msgid "Микрофон включён"
+msgstr "Microphone is on"
+
+msgid "проверка завершена"
+msgstr "verification completed"
+
+msgid "предпросмотр не запустился"
+msgstr "preview did not start"
+
+msgid "минималистичный режим, адаптивность или свободное уменьшение работают неверно"
+msgstr "minimalist mode, adaptive layout or free shrinking does not work correctly"
+
+msgid "запись не началась за 20 секунд"
+msgstr "recording did not start within 20 seconds"
+
+msgid "веб-камер"
+msgstr "webcam"
+
+msgid "Отчёт: {}"
+msgstr "Report: {}"
+
+msgid "Звук"
+msgstr "Audio"
+
+msgid "Файл"
+msgstr "File"
+
+msgid "Битрейт"
+msgstr "Bitrate"
+
+msgid "Поток"
+msgstr "Stream"
+
+msgid "Поток:"
+msgstr "Stream:"
+
+msgid "Кодек:"
+msgstr "Codec:"
+
+msgid "Файл:"
+msgstr "File:"
+
+msgid "Время:"
+msgstr "Time:"
+
+msgid "Битрейт:"
+msgstr "Bitrate:"
+
+msgid "Звук:"
+msgstr "Audio:"
+
+msgid "Минимальный"
+msgstr "Minimal"
+
+msgid "Стандарт"
+msgstr "Standard"
+
+msgid "Высокое качество"
+msgstr "High quality"
+
+msgid "Показывать техническую информацию о потоке в главном окне"
+msgstr "Show technical stream information in the main window"
+
+msgid "; профиль изменён вручную (повторный выбор профиля вернёт стандарт)"
+msgstr "; profile is modified manually (selecting the profile again restores the default)"
+
+msgid "Системный источник по умолчанию"
+msgstr "Default system source"
+
+msgid "Камера"
+msgstr "Camera"
+
+msgid "Автофокус"
+msgstr "Autofocus"
+
+msgid "Ручной фокус, %"
+msgstr "Manual focus, %"
+
+msgid "Запись"
+msgstr "Recording"
+
+msgid "Профиль"
+msgstr "Profile"
+
+msgid "Разрешение"
+msgstr "Resolution"
+
+msgid "Частота кадров"
+msgstr "Frame rate"
+
+msgid "Формат камеры"
+msgstr "Camera format"
+
+msgid "Автоматически (по профилю)"
+msgstr "Automatic (by profile)"
+
+msgid "Видеокодек"
+msgstr "Video codec"
+
+msgid "Видеобитрейт, Кбит/с"
+msgstr "Video bitrate, kbps"
+
+msgid "Контейнер"
+msgstr "Container"
+
+msgid "Автоматически"
+msgstr "Automatic"
+
+msgid "Кодировщик"
+msgstr "Encoder"
+
+msgid "Записывать звук"
+msgstr "Record audio"
+
+msgid "Аудиокодек"
+msgstr "Audio codec"
+
+msgid "Аудиобитрейт, Кбит/с"
+msgstr "Audio bitrate, kbps"
+
+msgid "Усиление, %"
+msgstr "Gain, %"
+
+msgid "Эффекты изображения"
+msgstr "Image effects"
+
+msgid "Размытие фона"
+msgstr "Background blur"
+
+msgid "Степень размытия"
+msgstr "Blur strength"
+
+msgid "Мягкость границы"
+msgstr "Edge softness"
+
+msgid "Высокое"
+msgstr "High"
+
+msgid "Сбалансированное"
+msgstr "Balanced"
+
+msgid "Производительность"
+msgstr "Performance"
+
+msgid "Качество маски"
+msgstr "Mask quality"
+
+msgid "Файлы"
+msgstr "Files"
+
+msgid "Выбрать…"
+msgstr "Choose…"
+
+msgid "Диагностика"
+msgstr "Diagnostics"
+
+msgid "Показывать информацию о потоке"
+msgstr "Show stream info"
+
+msgid "Интерфейс"
+msgstr "Interface"
+
+msgid "Русский"
+msgstr "Russian"
+
+msgid "Язык интерфейса"
+msgstr "Interface language"
+
+msgid "Изменение языка применяется после перезапуска приложения."
+msgstr "Changing the language takes effect after restarting the application."
+
+msgid "О приложении"
+msgstr "About"
+
+msgid "Приложение для предпросмотра и записи видео с веб-камеры."
+msgstr "Application for webcam preview and video recording."
+
+msgid "Открыть страницу проекта на GitHub в системном браузере"
+msgstr "Open the project page on GitHub in the system browser"
+
+msgid "автоматический выбор"
+msgstr "automatic selection"
+
+msgid " (несовместим с выбранной комбинацией)"
+msgstr " (incompatible with the selected combination)"
+
+msgid "При недоступности микрофона запись продолжится без звука."
+msgstr "If the microphone is unavailable, recording continues without sound."
+
+msgid "Нет доступных контейнеров GStreamer."
+msgstr "No GStreamer containers available."
+
+msgid "Камера не выбрана; применяются сохранённые настройки."
+msgstr "No camera selected; saved settings are used."
+
+msgid "Режим не подтверждён. Выберите доступный режим в главном окне."
+msgstr "Mode not confirmed. Select an available mode in the main window."
+
+msgid "Во время записи разрешение изменить нельзя"
+msgstr "Cannot change resolution while recording"
+
+msgid "Своё разрешение"
+msgstr "Custom resolution"
+
+msgid "Ширина, px"
+msgstr "Width, px"
+
+msgid "Высота, px"
+msgstr "Height, px"
+
+msgid "Отмена"
+msgstr "Cancel"
+
+msgid "Применить"
+msgstr "Apply"
+
+msgid "Каталог для записей"
+msgstr "Recording directory"
+
+msgid "Выбрать"
+msgstr "Choose"
+
+msgid "Уровень"
+msgstr "Level"
+
+msgid "GitHub-страница проекта не указана в метаданных."
+msgstr "GitHub project page is not specified in metadata."
+
+msgid "Камера не выбрана"
+msgstr "No camera selected"
+
+msgid "Управление фокусом недоступно: камера не выбрана."
+msgstr "Focus control unavailable: no camera selected."
+
+msgid ". Настройка сохранена, но эффект не применён: компоненты размытия недоступны."
+msgstr ". The setting is saved, but the effect was not applied: blur components are unavailable."
+
+msgid ". Установите OpenCV/ONNX Runtime или используйте сборку с vendor-зависимостями."
+msgstr ". Install OpenCV/ONNX Runtime or use a build with vendor dependencies."
+
+msgid "Доступные контейнеры и кодеки определяются установленными плагинами GStreamer."
+msgstr "Available containers and codecs are determined by installed GStreamer plugins."
+
+msgid "Применено: {}×{}@{:g} {}"
+msgstr "Applied: {}×{}@{:g} {}"
+
+msgid "Запланировано: {}"
+msgstr "Planned: {}"
+
+msgid " — близко к перегрузке"
+msgstr " — near overload"
+
+msgid "Версия {}"
+msgstr "Version {}"
+
+msgid "; автофокус включён — ручная регулировка недоступна"
+msgstr "; autofocus is on — manual adjustment is unavailable"
+
+msgid "Выбрано: {}; проверка выполняется в фоне."
+msgstr "Selected: {}; verification is running in the background."
+
+msgid "Доступно: {}"
+msgstr "Available: {}"
+
+msgid "Недоступно: {}"
+msgstr "Unavailable: {}"
+
+msgid "Нет доступного аудиокодека GStreamer."
+msgstr "No GStreamer audio codec available."
+
+msgid "; {} Кбит/с"
+msgstr "; {} kbps"
+
+msgid "Другое разрешение…"
+msgstr "Other resolution…"
+
+msgid "Пик {:.1f} dBFS"
+msgstr "Peak {:.1f} dBFS"
+
+msgid "Камера поддерживает только перечисленные разрешения:\n{}"
+msgstr "The camera supports only the listed resolutions:\n{}"
+
+msgid "Нет доступного видеокодека для контейнера {}."
+msgstr "No video codec available for container {}."
+
+msgid "Разрешение {}×{} не поддерживается камерой. Доступны: {}"
+msgstr "Resolution {}×{} is not supported by the camera. Available: {}"
+
+msgid "Не удалось открыть диалог выбора каталога: {}"
+msgstr "Failed to open folder selection dialog: {}"
+
+msgid "Видео"
+msgstr "Video"
+
+msgid "Б"
+msgstr "B"
+
+msgid "КиБ"
+msgstr "KiB"
+
+msgid "МиБ"
+msgstr "MiB"
+
+msgid "ГиБ"
+msgstr "GiB"
+
+msgid "ТиБ"
+msgstr "TiB"
+
+msgid "{:.1f} ТиБ"
+msgstr "{:.1f} TiB"
+
+msgid "Нет доступного сочетания контейнера и видеокодека GStreamer."
+msgstr "No available GStreamer container and video codec combination."
+
+msgid "не удалось определить caps видеокодировщика"
+msgstr "failed to determine video encoder caps"
+
+msgid "не удалось определить caps аудиокодировщика"
+msgstr "failed to determine audio encoder caps"
+
+msgid "видеокодировщик"
+msgstr "video encoder"
+
+msgid "Не установлен мультиплексор GStreamer {} для контейнера {}. Установите плагин GStreamer, содержащий {}."
+msgstr "GStreamer muxer {} for container {} is not installed. Install the GStreamer plugin containing {}."
+
+msgid "у парсера {} нет входных caps"
+msgstr "parser {} has no input caps"
+
+msgid "caps кодировщика не подходят к парсеру {}"
+msgstr "encoder caps do not match parser {}"
+
+msgid "у парсера {} нет выходных caps"
+msgstr "parser {} has no output caps"
+
+msgid "у мультиплексора {} нет видеовхода"
+msgstr "muxer {} has no video input"
+
+msgid "caps парсера {} не пересекаются с видеовходом {}"
+msgstr "parser {} caps do not intersect with video input {}"
+
+msgid "у мультиплексора {} нет аудиовхода"
+msgstr "muxer {} has no audio input"
+
+msgid "caps парсера {} не пересекаются с аудиовходом {}"
+msgstr "parser {} caps do not intersect with audio input {}"
+
+msgid "Не установлен аудиокодировщик для {}. Установите плагин GStreamer с одним из элементов: {}."
+msgstr "Audio encoder for {} is not installed. Install the GStreamer plugin with one of the elements: {}."
+
+msgid "Не удалось подобрать аудиокодировщик для {} и контейнера {}. Проверьте плагины: {}."
+msgstr "Failed to select an audio encoder for {} and container {}. Check plugins: {}."
+
+msgid "Контейнер не выбран."
+msgstr "No container selected."
+
+msgid "Нет доступного контейнера GStreamer для видеокодека {}."
+msgstr "No GStreamer container available for video codec {}."
+
+msgid "Нет доступного аудиокодека для контейнера {}."
+msgstr "No audio codec available for container {}."
+
+msgid "caps несовместимы"
+msgstr "caps are incompatible"
+
+msgid "Кодировщик «{}» не установлен."
+msgstr "Encoder «{}» is not installed."
+
+msgid "Видеокодировщик {} несовместим с контейнером {} ({})."
+msgstr "Video encoder {} is incompatible with container {} ({})."
+
+msgid "Неизвестный видеокодек: «{}». Доступны: {}."
+msgstr "Unknown video codec: «{}». Available: {}."
+
+msgid "Контейнер {} несовместим с видеокодеком {}."
+msgstr "Container {} is incompatible with video codec {}."
+
+msgid "{} Использован контейнер {}."
+msgstr "{} Container {} used."
+
+msgid "Аудиокодек {} несовместим с контейнером {}."
+msgstr "Audio codec {} is incompatible with container {}."
+
+msgid "{} Использован аудиокодек {}."
+msgstr "{} Audio codec {} used."
+
+msgid "Неизвестный контейнер: «{}»."
+msgstr "Unknown container: «{}»."
+
+msgid "Нет доступного мультиплексора GStreamer ни для одного контейнера."
+msgstr "No GStreamer muxer is available for any container."
+
+msgid "Контейнер {} не поддерживает видеокодек {}. Поддерживаемые: {}."
+msgstr "Container {} does not support video codec {}. Supported: {}."
+
+msgid "Не установлен парсер GStreamer {} для видеокодека {}. Установите плагин GStreamer, содержащий {}."
+msgstr "GStreamer parser {} for video codec {} is not installed. Install the GStreamer plugin containing {}."
+
+msgid "Не установлен видеокодировщик для {}. Установите плагин GStreamer с одним из элементов: {}."
+msgstr "Video encoder for {} is not installed. Install the GStreamer plugin with one of the elements: {}."
+
+msgid "Видеокодировщик {} несовместим с контейнером {} ({}): {}."
+msgstr "Video encoder {} is incompatible with container {} ({}): {}."
+
+msgid "Неизвестный аудиокодек: «{}». Доступны: {}."
+msgstr "Unknown audio codec: «{}». Available: {}."
+
+msgid "Контейнер {} не поддерживает аудиокодек {}. Поддерживаемые: {}."
+msgstr "Container {} does not support audio codec {}. Supported: {}."
+
+msgid "Не установлен парсер GStreamer {} для аудиокодека {}. Установите плагин GStreamer, содержащий {}."
+msgstr "GStreamer parser {} for audio codec {} is not installed. Install the GStreamer plugin containing {}."
+
+msgid "Аудиокодировщик {} несовместим с контейнером {} ({}): {}."
+msgstr "Audio encoder {} is incompatible with container {} ({}): {}."
+
+msgid "другой кодек"
+msgstr "another codec"
+
+msgid "Кодировщик «{}» ({}) несовместим с контейнером {}. Поддерживаемые видеокодеки: {}."
+msgstr "Encoder «{}» ({}) is incompatible with container {}. Supported video codecs: {}."
+
+msgid "тайм-аут проверки"
+msgstr "verification timeout"
+
+msgid "Не найдено работоспособного кодировщика H.265/H.264. Установите плагины GStreamer (x265enc или x264enc)."
+msgstr "No working H.265/H.264 encoder found. Install GStreamer plugins (x265enc or x264enc)."
+
+msgid "аппаратный"
+msgstr "hardware"
+
+msgid "программный"
+msgstr "software"
+
+msgid "pipeline не запустился"
+msgstr "pipeline did not start"
+
+msgid "{} — не проверен"
+msgstr "{} — not verified"
+
+msgid "Нет работоспособного кодировщика для {}. Установите соответствующий плагин GStreamer."
+msgstr "No working encoder for {}. Install the corresponding GStreamer plugin."
+
+msgid "Кодировщик {} не поддерживает битрейт"
+msgstr "Encoder {} does not support bitrate"
+
+msgid "{} — не установлен"
+msgstr "{} — not installed"
+
+msgid "{} — не работает: {}"
+msgstr "{} — not working: {}"
+
+msgid "{} — проверен"
+msgstr "{} — verified"
+
+msgid "Неизвестный кодек: {}"
+msgstr "Unknown codec: {}"
+
+msgid "Неизвестный видеокодек: {}"
+msgstr "Unknown video codec: {}"
+
+msgid "Кодировщик «{}» не установлен"
+msgstr "Encoder «{}» is not installed"
+
+msgid "Кодировщик {} недоступен"
+msgstr "Encoder {} is unavailable"
+
+msgid "Кодировщик {} кодирует {}, а выбран кодек {}"
+msgstr "Encoder {} encodes {}, but codec {} is selected"
+
+msgid "Кодировщик «{}» недоступен: нет элемента или парсера"
+msgstr "Encoder «{}» is unavailable: element or parser is missing"
+
+msgid "Кодировщик «{}» не прошёл проверку: {}"
+msgstr "Encoder «{}» failed verification: {}"
+
+msgid "Нет доступного контейнера GStreamer для кодека {}"
+msgstr "No GStreamer container available for codec {}"
+
+msgid "Не найден элемент GStreamer «{}»"
+msgstr "GStreamer element «{}» not found"
+
+msgid "Некорректные caps: {}"
+msgstr "Invalid caps: {}"
+
+msgid "Не удалось связать площадки: {}"
+msgstr "Failed to link pads: {}"
+
+msgid "Не удалось связать {} и {}"
+msgstr "Failed to link {} and {}"
+
+msgid "Не удалось добавить {} в pipeline"
+msgstr "Failed to add {} to pipeline"
+
+msgid "не удалось запустить камеру"
+msgstr "failed to start camera"
+
+msgid "камера не перешла в состояние PLAYING"
+msgstr "camera did not enter PLAYING state"
+
+msgid "не удалось подтвердить параметры видеопотока (negotiated caps)"
+msgstr "failed to confirm video stream parameters (negotiated caps)"
+
+msgid "Видеопоток завершился"
+msgstr "Video stream ended"
+
+msgid "Ошибка видео: {}"
+msgstr "Video error: {}"
+
+msgid "не удалось связать {} → {} ({})"
+msgstr "failed to link {} → {} ({})"
+
+msgid "камера не применила выбранный режим {}; фактически {}×{}@{:g} {}"
+msgstr "camera did not apply selected mode {}; actual {}×{}@{:g} {}"
+
+msgid "камера не сообщила доступные режимы"
+msgstr "camera did not report available modes"
+
+msgid "камера не сообщила ни одного режима"
+msgstr "camera did not report any modes"
+
+msgid "нет режимов камеры"
+msgstr "no camera modes"
+
+msgid " (захват {})"
+msgstr " (capture {})"
+
+msgid "разрешение {}×{} не поддерживается камерой; доступны: {}"
+msgstr "resolution {}×{} is not supported by the camera; available: {}"
+
+msgid "формат {} недоступен для {}×{}; доступны: {}"
+msgstr "format {} is unavailable for {}×{}; available: {}"
+
+msgid "частота {} кадров/с недоступна для выбранного режима; доступны: {}"
+msgstr "frame rate {} fps is unavailable for the selected mode; available: {}"
+
+msgid "формат {} не поддерживается камерой"
+msgstr "format {} is not supported by the camera"
+
+msgid "запись не завершилась за отведённое время"
+msgstr "recording did not finish within the allotted time"
+
+msgid "у предпросмотра нет tee"
+msgstr "preview has no tee"
+
+msgid "не удалось получить ветвь tee для записи"
+msgstr "failed to get tee branch for recording"
+
+msgid "не удалось подключить очередь записи"
+msgstr "failed to connect recording queue"
+
+msgid "не удалось подключить файл записи"
+msgstr "failed to connect recording file"
+
+msgid "не удалось подключить видео к mp4mux"
+msgstr "failed to connect video to mp4mux"
+
+msgid "файл записи не создан"
+msgstr "recording file was not created"
+
+msgid "файл записи пуст: видео не записано"
+msgstr "recording file is empty: no video was recorded"
+
+msgid "Недостаточно свободного места в {}: доступно {}"
+msgstr "Not enough free space in {}: {} available"
+
+msgid "не найден элемент GStreamer «{}»"
+msgstr "GStreamer element «{}» not found"
+
+msgid "не удалось переименовать {}: {}"
+msgstr "failed to rename {}: {}"
+
+msgid "не удалось задать битрейт: {}"
+msgstr "failed to set bitrate: {}"
+
+msgid "не удалось запустить запись: pipeline не перешёл в PLAYING"
+msgstr "failed to start recording: pipeline did not enter PLAYING"
+
+msgid "файл записи пуст"
+msgstr "recording file is empty"
+
+msgid "{}; незавершённый файл оставлен: {}"
+msgstr "{}; incomplete file left: {}"
+
+msgid "не удалось подключить видео к {}"
+msgstr "failed to connect video to {}"
+
+msgid "не подтверждён"
+msgstr "not confirmed"
+
+msgid "Ошибка записи: {}"
+msgstr "Recording error: {}"
+
+msgid "не удалось перейти в PLAYING (состояние {})"
+msgstr "failed to enter PLAYING (state {})"
+
+msgid "камера не применила выбранный режим {}; фактически "
+msgstr "camera did not apply selected mode {}; actual "
+
+msgid "%d камера"
+msgid_plural "%d камер"
+msgstr[0] "%d camera"
+msgstr[1] "%d cameras"
+
+msgid "%d микрофон"
+msgid_plural "%d микрофонов"
+msgstr[0] "%d microphone"
+msgstr[1] "%d microphones"

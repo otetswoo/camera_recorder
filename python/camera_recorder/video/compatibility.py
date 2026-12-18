@@ -5,6 +5,7 @@
 """
 
 from __future__ import annotations
+from ..i18n import _
 
 import threading
 from dataclasses import dataclass
@@ -311,20 +312,20 @@ def _video_encoder_names(inventory, codec: str) -> tuple[str, ...]:
 def _video_chain_ok(inventory, factory: str, parser: str, muxer: str) -> tuple[bool, str | None]:
     encoder_caps = inventory.src_caps(factory)
     if encoder_caps is None:
-        return False, "не удалось определить caps видеокодировщика"
+        return False, _('не удалось определить caps видеокодировщика')
     parser_sink = inventory.sink_caps(parser)
     if parser_sink is None:
-        return False, f"у парсера {parser} нет входных caps"
+        return False, _('у парсера {} нет входных caps').format(parser)
     if not _caps_intersect(encoder_caps, parser_sink):
-        return False, f"caps кодировщика не подходят к парсеру {parser}"
+        return False, _('caps кодировщика не подходят к парсеру {}').format(parser)
     parser_src = inventory.src_caps(parser)
     if parser_src is None:
-        return False, f"у парсера {parser} нет выходных caps"
+        return False, _('у парсера {} нет выходных caps').format(parser)
     mux_caps = inventory.mux_sink_caps(muxer, "video")
     if mux_caps is None:
-        return False, f"у мультиплексора {muxer} нет видеовхода"
+        return False, _('у мультиплексора {} нет видеовхода').format(muxer)
     if not _caps_intersect(parser_src, mux_caps):
-        return False, f"caps парсера {parser} не пересекаются с видеовходом {muxer}"
+        return False, _('caps парсера {} не пересекаются с видеовходом {}').format(parser, muxer)
     return True, None
 
 
@@ -335,7 +336,7 @@ def _video_support(container_key: str, codec: str) -> _Support:
         if spec is None:
             return _Support(
                 False,
-                (_issue("unknown_container", f"Неизвестный контейнер: «{container_key}»."),),
+                (_issue("unknown_container", _('Неизвестный контейнер: «{}».').format(container_key)),),
             )
         if codec not in PARSERS:
             return _Support(
@@ -343,8 +344,7 @@ def _video_support(container_key: str, codec: str) -> _Support:
                 (
                     _issue(
                         "unknown_video_codec",
-                        f"Неизвестный видеокодек: «{codec}». "
-                        f"Доступны: {', '.join(_label(VIDEO_LABELS, item) for item in VIDEO_CODEC_ORDER)}.",
+                        _('Неизвестный видеокодек: «{}». Доступны: {}.').format(codec, ', '.join(_label(VIDEO_LABELS, item) for item in VIDEO_CODEC_ORDER)),
                     ),
                 ),
             )
@@ -355,8 +355,7 @@ def _video_support(container_key: str, codec: str) -> _Support:
                 (
                     _issue(
                         "unsupported_video",
-                        f"Контейнер {spec.title} не поддерживает видеокодек "
-                        f"{_label(VIDEO_LABELS, codec)}. Поддерживаемые: {allowed}.",
+                        _('Контейнер {} не поддерживает видеокодек {}. Поддерживаемые: {}.').format(spec.title, _label(VIDEO_LABELS, codec), allowed),
                         element=spec.muxer,
                     ),
                 ),
@@ -368,8 +367,7 @@ def _video_support(container_key: str, codec: str) -> _Support:
                 (
                     _issue(
                         "missing_muxer",
-                        f"Не установлен мультиплексор GStreamer {muxer} для контейнера "
-                        f"{spec.title}. Установите плагин GStreamer, содержащий {muxer}.",
+                        _('Не установлен мультиплексор GStreamer {} для контейнера {}. Установите плагин GStreamer, содержащий {}.').format(muxer, spec.title, muxer),
                         element=muxer,
                     ),
                 ),
@@ -381,9 +379,7 @@ def _video_support(container_key: str, codec: str) -> _Support:
                 (
                     _issue(
                         "missing_parser",
-                        f"Не установлен парсер GStreamer {parser} для видеокодека "
-                        f"{_label(VIDEO_LABELS, codec)}. Установите плагин GStreamer, "
-                        f"содержащий {parser}.",
+                        _('Не установлен парсер GStreamer {} для видеокодека {}. Установите плагин GStreamer, содержащий {}.').format(parser, _label(VIDEO_LABELS, codec), parser),
                         element=parser,
                     ),
                 ),
@@ -392,14 +388,13 @@ def _video_support(container_key: str, codec: str) -> _Support:
         candidates = _video_encoder_names(inventory, codec)
         installed = [name for name in candidates if _safe_has_factory(inventory, name)]
         if not installed:
-            expected = ", ".join(candidates) or "видеокодировщик"
+            expected = ", ".join(candidates) or _('видеокодировщик')
             return _Support(
                 False,
                 (
                     _issue(
                         "missing_video_encoder",
-                        f"Не установлен видеокодировщик для {_label(VIDEO_LABELS, codec)}. "
-                        f"Установите плагин GStreamer с одним из элементов: {expected}.",
+                        _('Не установлен видеокодировщик для {}. Установите плагин GStreamer с одним из элементов: {}.').format(_label(VIDEO_LABELS, codec), expected),
                     ),
                 ),
             )
@@ -411,7 +406,7 @@ def _video_support(container_key: str, codec: str) -> _Support:
             if ok:
                 working.append(factory)
             else:
-                failures.append((factory, detail or "caps несовместимы"))
+                failures.append((factory, detail or _('caps несовместимы')))
         if not working:
             factory, detail = failures[0]
             return _Support(
@@ -419,8 +414,7 @@ def _video_support(container_key: str, codec: str) -> _Support:
                 (
                     _issue(
                         "incompatible_video",
-                        f"Видеокодировщик {factory} несовместим с контейнером "
-                        f"{spec.title} ({muxer}): {detail}.",
+                        _('Видеокодировщик {} несовместим с контейнером {} ({}): {}.').format(factory, spec.title, muxer, detail),
                         element=factory,
                     ),
                 ),
@@ -433,20 +427,20 @@ def _video_support(container_key: str, codec: str) -> _Support:
 def _audio_chain_ok(inventory, factory: str, parser: str, muxer: str) -> tuple[bool, str | None]:
     encoder_caps = inventory.src_caps(factory)
     if encoder_caps is None:
-        return False, "не удалось определить caps аудиокодировщика"
+        return False, _('не удалось определить caps аудиокодировщика')
     parser_sink = inventory.sink_caps(parser)
     if parser_sink is None:
-        return False, f"у парсера {parser} нет входных caps"
+        return False, _('у парсера {} нет входных caps').format(parser)
     if not _caps_intersect(encoder_caps, parser_sink):
-        return False, f"caps кодировщика не подходят к парсеру {parser}"
+        return False, _('caps кодировщика не подходят к парсеру {}').format(parser)
     parser_src = inventory.src_caps(parser)
     if parser_src is None:
-        return False, f"у парсера {parser} нет выходных caps"
+        return False, _('у парсера {} нет выходных caps').format(parser)
     mux_caps = inventory.mux_sink_caps(muxer, "audio")
     if mux_caps is None:
-        return False, f"у мультиплексора {muxer} нет аудиовхода"
+        return False, _('у мультиплексора {} нет аудиовхода').format(muxer)
     if not _caps_intersect(parser_src, mux_caps):
-        return False, f"caps парсера {parser} не пересекаются с аудиовходом {muxer}"
+        return False, _('caps парсера {} не пересекаются с аудиовходом {}').format(parser, muxer)
     return True, None
 
 
@@ -457,7 +451,7 @@ def _audio_support(container_key: str, codec: str) -> _Support:
         if spec is None:
             return _Support(
                 False,
-                (_issue("unknown_container", f"Неизвестный контейнер: «{container_key}»."),),
+                (_issue("unknown_container", _('Неизвестный контейнер: «{}».').format(container_key)),),
             )
         if codec not in AUDIO_ENCODERS:
             return _Support(
@@ -465,8 +459,7 @@ def _audio_support(container_key: str, codec: str) -> _Support:
                 (
                     _issue(
                         "unknown_audio_codec",
-                        f"Неизвестный аудиокодек: «{codec}». "
-                        f"Доступны: {', '.join(_label(AUDIO_LABELS, item) for item in AUDIO_CODEC_ORDER)}.",
+                        _('Неизвестный аудиокодек: «{}». Доступны: {}.').format(codec, ', '.join(_label(AUDIO_LABELS, item) for item in AUDIO_CODEC_ORDER)),
                     ),
                 ),
             )
@@ -477,8 +470,7 @@ def _audio_support(container_key: str, codec: str) -> _Support:
                 (
                     _issue(
                         "unsupported_audio",
-                        f"Контейнер {spec.title} не поддерживает аудиокодек "
-                        f"{_label(AUDIO_LABELS, codec)}. Поддерживаемые: {allowed}.",
+                        _('Контейнер {} не поддерживает аудиокодек {}. Поддерживаемые: {}.').format(spec.title, _label(AUDIO_LABELS, codec), allowed),
                         element=spec.muxer,
                     ),
                 ),
@@ -490,8 +482,7 @@ def _audio_support(container_key: str, codec: str) -> _Support:
                 (
                     _issue(
                         "missing_muxer",
-                        f"Не установлен мультиплексор GStreamer {muxer} для контейнера "
-                        f"{spec.title}. Установите плагин GStreamer, содержащий {muxer}.",
+                        _('Не установлен мультиплексор GStreamer {} для контейнера {}. Установите плагин GStreamer, содержащий {}.').format(muxer, spec.title, muxer),
                         element=muxer,
                     ),
                 ),
@@ -513,7 +504,7 @@ def _audio_support(container_key: str, codec: str) -> _Support:
             if ok:
                 working.append(factory)
             else:
-                failures.append((factory, detail or "caps несовместимы"))
+                failures.append((factory, detail or _('caps несовместимы')))
         if working:
             return _Support(True, (), tuple(working))
         if missing_parsers and not failures:
@@ -523,9 +514,7 @@ def _audio_support(container_key: str, codec: str) -> _Support:
                 (
                     _issue(
                         "missing_parser",
-                        f"Не установлен парсер GStreamer {parser} для аудиокодека "
-                        f"{_label(AUDIO_LABELS, codec)}. Установите плагин GStreamer, "
-                        f"содержащий {parser}.",
+                        _('Не установлен парсер GStreamer {} для аудиокодека {}. Установите плагин GStreamer, содержащий {}.').format(parser, _label(AUDIO_LABELS, codec), parser),
                         element=parser,
                     ),
                 ),
@@ -537,8 +526,7 @@ def _audio_support(container_key: str, codec: str) -> _Support:
                 (
                     _issue(
                         "incompatible_audio",
-                        f"Аудиокодировщик {factory} несовместим с контейнером "
-                        f"{spec.title} ({muxer}): {detail}.",
+                        _('Аудиокодировщик {} несовместим с контейнером {} ({}): {}.').format(factory, spec.title, muxer, detail),
                         element=factory,
                     ),
                 ),
@@ -546,13 +534,11 @@ def _audio_support(container_key: str, codec: str) -> _Support:
         expected = ", ".join(entry[0] for entry in entries)
         if not installed_any:
             message = (
-                f"Не установлен аудиокодировщик для {_label(AUDIO_LABELS, codec)}. "
-                f"Установите плагин GStreamer с одним из элементов: {expected}."
+                _('Не установлен аудиокодировщик для {}. Установите плагин GStreamer с одним из элементов: {}.').format(_label(AUDIO_LABELS, codec), expected)
             )
         else:
             message = (
-                f"Не удалось подобрать аудиокодировщик для {_label(AUDIO_LABELS, codec)} "
-                f"и контейнера {spec.title}. Проверьте плагины: {expected}."
+                _('Не удалось подобрать аудиокодировщик для {} и контейнера {}. Проверьте плагины: {}.').format(_label(AUDIO_LABELS, codec), spec.title, expected)
             )
         return _Support(False, (_issue("missing_audio_encoder", message),))
 
@@ -577,7 +563,7 @@ def _check_video_selection(
             (
                 _issue(
                     "missing_encoder",
-                    f"Кодировщик «{preference}» не установлен.",
+                    _('Кодировщик «{}» не установлен.').format(preference),
                     element=preference,
                 ),
             ),
@@ -591,7 +577,7 @@ def _check_video_selection(
             (
                 _issue(
                     "encoder_codec_mismatch",
-                    f"Кодировщик {preference} кодирует {factory_codec or 'другой кодек'}, "
+                    f"Кодировщик {preference} кодирует {factory_codec or _('другой кодек')}, "
                     f"а выбран видеокодек {_label(VIDEO_LABELS, codec)}.",
                     element=preference,
                 ),
@@ -606,8 +592,7 @@ def _check_video_selection(
             (
                 _issue(
                     "incompatible_video",
-                    f"Видеокодировщик {preference} несовместим с контейнером "
-                    f"{spec.title} ({spec.muxer}).",
+                    _('Видеокодировщик {} несовместим с контейнером {} ({}).').format(preference, spec.title, spec.muxer),
                     element=preference,
                 ),
             ),
@@ -619,8 +604,7 @@ def _container_missing_issue(container_key: str) -> CompatibilityIssue:
     spec = CONTAINERS[container_key]
     return _issue(
         "missing_muxer",
-        f"Не установлен мультиплексор GStreamer {spec.muxer} для контейнера "
-        f"{spec.title}. Установите плагин GStreamer, содержащий {spec.muxer}.",
+        _('Не установлен мультиплексор GStreamer {} для контейнера {}. Установите плагин GStreamer, содержащий {}.').format(spec.muxer, spec.title, spec.muxer),
         element=spec.muxer,
     )
 
@@ -646,7 +630,7 @@ def _auto_codec_for_container(
         spec = CONTAINERS.get(container_key)
         if spec is None:
             return None, (
-                _issue("unknown_container", f"Неизвестный контейнер: «{container_key}»."),
+                _issue("unknown_container", _('Неизвестный контейнер: «{}».').format(container_key)),
             )
         if not _safe_has_factory(inventory, spec.muxer):
             return None, (_container_missing_issue(container_key),)
@@ -658,9 +642,7 @@ def _auto_codec_for_container(
                 return None, (
                     _issue(
                         "unsupported_video",
-                        f"Кодировщик «{preference}» ({_label(VIDEO_LABELS, factory_codec)}) "
-                        f"несовместим с контейнером {spec.title}. "
-                        f"Поддерживаемые видеокодеки: {allowed}.",
+                        _('Кодировщик «{}» ({}) несовместим с контейнером {}. Поддерживаемые видеокодеки: {}.').format(preference, _label(VIDEO_LABELS, factory_codec), spec.title, allowed),
                         element=preference,
                     ),
                 )
@@ -674,7 +656,7 @@ def _auto_codec_for_container(
             for issue in support.issues:
                 if issue.message not in details:
                     details.append(issue.message)
-        message = f"Нет доступного видеокодека для контейнера {spec.title}."
+        message = _('Нет доступного видеокодека для контейнера {}.').format(spec.title)
         if details:
             message = f"{message} {'; '.join(details)}"
         return None, (_issue("no_video_codec", message),)
@@ -724,9 +706,9 @@ def check_compatibility(
     spec = CONTAINERS.get(container_key)
     if spec is None:
         return fail(
-            [_issue("unknown_container", f"Неизвестный контейнер: «{container_key}».")]
+            [_issue("unknown_container", _('Неизвестный контейнер: «{}».').format(container_key))]
             if container_key
-            else [_issue("unknown_container", "Контейнер не выбран.")]
+            else [_issue("unknown_container", _('Контейнер не выбран.'))]
         )
     inventory = _get_inventory()
     if video_req is None and not _safe_has_factory(inventory, spec.muxer):
@@ -763,7 +745,7 @@ def check_compatibility(
                 issues = _combine_issues(groups) or (
                     _issue(
                         "no_audio_codec",
-                        f"Нет доступного аудиокодека для контейнера {spec.title}.",
+                        _('Нет доступного аудиокодека для контейнера {}.').format(spec.title),
                     ),
                 )
                 return fail(issues)
@@ -800,7 +782,7 @@ def _resolve_video(
             spec = CONTAINERS.get(container_req)
             if spec is None:
                 return None, (
-                    _issue("unknown_container", f"Неизвестный контейнер: «{container_req}»."),
+                    _issue("unknown_container", _('Неизвестный контейнер: «{}».').format(container_req)),
                 )
             inventory = _get_inventory()
             if not _safe_has_factory(inventory, spec.muxer):
@@ -815,9 +797,7 @@ def _resolve_video(
                     return None, (
                         _issue(
                             "unsupported_video",
-                            f"Кодировщик «{preference}» ({_label(VIDEO_LABELS, factory_codec)}) "
-                            f"несовместим с контейнером {spec.title}. "
-                            f"Поддерживаемые видеокодеки: {allowed}.",
+                            _('Кодировщик «{}» ({}) несовместим с контейнером {}. Поддерживаемые видеокодеки: {}.').format(preference, _label(VIDEO_LABELS, factory_codec), spec.title, allowed),
                             element=preference,
                         ),
                     )
@@ -832,7 +812,7 @@ def _resolve_video(
                     return (container_req, codec, encoder, encoders), ()
                 groups.append(issues)
             issues = _combine_issues(groups)
-            message = f"Нет доступного видеокодека для контейнера {spec.title}."
+            message = _('Нет доступного видеокодека для контейнера {}.').format(spec.title)
             if issues:
                 message = f"{message} {issues[0].message}"
             return None, (_issue("no_video_codec", message),)
@@ -849,7 +829,7 @@ def _resolve_video(
                     return (container_key, codec, encoder, encoders), ()
                 groups.append(issues)
         issues = _combine_issues(groups)
-        message = "Нет доступного сочетания контейнера и видеокодека GStreamer."
+        message = _('Нет доступного сочетания контейнера и видеокодека GStreamer.')
         if issues:
             message = f"{message} {issues[0].message}"
         return None, (_issue("no_video_codec", message),)
@@ -858,8 +838,7 @@ def _resolve_video(
         return None, (
             _issue(
                 "unknown_video_codec",
-                f"Неизвестный видеокодек: «{video_req}». "
-                f"Доступны: {', '.join(_label(VIDEO_LABELS, item) for item in VIDEO_CODEC_ORDER)}.",
+                _('Неизвестный видеокодек: «{}». Доступны: {}.').format(video_req, ', '.join(_label(VIDEO_LABELS, item) for item in VIDEO_CODEC_ORDER)),
             ),
         )
 
@@ -873,7 +852,7 @@ def _resolve_video(
     for container_key in container_order:
         if container_key not in CONTAINERS:
             groups.append(
-                (_issue("unknown_container", f"Неизвестный контейнер: «{container_key}»."),)
+                (_issue("unknown_container", _('Неизвестный контейнер: «{}».').format(container_key)),)
             )
             continue
         ok, encoder, encoders, issues = _check_video_selection(
@@ -884,10 +863,9 @@ def _resolve_video(
                 spec = CONTAINERS[container_key]
                 first = groups[0][0] if groups and groups[0] else None
                 reason = first.message if first else (
-                    f"Контейнер {container_req} несовместим с видеокодеком "
-                    f"{_label(VIDEO_LABELS, video_req)}."
+                    _('Контейнер {} несовместим с видеокодеком {}.').format(container_req, _label(VIDEO_LABELS, video_req))
                 )
-                adjustments.append(f"{reason} Использован контейнер {spec.title}.")
+                adjustments.append(_('{} Использован контейнер {}.').format(reason, spec.title))
             return (container_key, video_req, encoder, encoders), ()
         groups.append(issues)
     issues = _combine_issues(groups)
@@ -895,8 +873,7 @@ def _resolve_video(
         issues = (
             _issue(
                 "no_container",
-                f"Нет доступного контейнера GStreamer для видеокодека "
-                f"{_label(VIDEO_LABELS, video_req)}.",
+                _('Нет доступного контейнера GStreamer для видеокодека {}.').format(_label(VIDEO_LABELS, video_req)),
             ),
         )
     return None, issues
@@ -914,8 +891,7 @@ def _resolve_audio(
         return None, (
             _issue(
                 "unknown_audio_codec",
-                f"Неизвестный аудиокодек: «{audio_req}». "
-                f"Доступны: {', '.join(_label(AUDIO_LABELS, item) for item in AUDIO_CODEC_ORDER)}.",
+                _('Неизвестный аудиокодек: «{}». Доступны: {}.').format(audio_req, ', '.join(_label(AUDIO_LABELS, item) for item in AUDIO_CODEC_ORDER)),
             ),
         )
     else:
@@ -930,11 +906,10 @@ def _resolve_audio(
             if audio_req != "auto" and codec != audio_req:
                 first = groups[0][0] if groups and groups[0] else None
                 reason = first.message if first else (
-                    f"Аудиокодек {_label(AUDIO_LABELS, audio_req)} несовместим "
-                    f"с контейнером {spec.title}."
+                    _('Аудиокодек {} несовместим с контейнером {}.').format(_label(AUDIO_LABELS, audio_req), spec.title)
                 )
                 adjustments.append(
-                    f"{reason} Использован аудиокодек {_label(AUDIO_LABELS, codec)}."
+                    _('{} Использован аудиокодек {}.').format(reason, _label(AUDIO_LABELS, codec))
                 )
             return (codec, support.encoders[0]), ()
         groups.append(support.issues)
@@ -943,7 +918,7 @@ def _resolve_audio(
         issues = (
             _issue(
                 "no_audio_codec",
-                f"Нет доступного аудиокодека для контейнера {spec.title}.",
+                _('Нет доступного аудиокодека для контейнера {}.').format(spec.title),
             ),
         )
     return None, issues
@@ -979,7 +954,7 @@ def resolve_compatibility(
 
     if container_req != "auto" and container_req not in CONTAINERS:
         return fail(
-            [_issue("unknown_container", f"Неизвестный контейнер: «{container_req}».")]
+            [_issue("unknown_container", _('Неизвестный контейнер: «{}».').format(container_req))]
         )
 
     adjustments: list[str] = []
@@ -1007,7 +982,7 @@ def resolve_compatibility(
                     [
                         _issue(
                             "no_container",
-                            "Нет доступного мультиплексора GStreamer ни для одного контейнера.",
+                            _('Нет доступного мультиплексора GStreamer ни для одного контейнера.'),
                         )
                     ]
                 )
@@ -1061,9 +1036,9 @@ def resolve_audio(container: str, audio_codec: str = "auto") -> CompatibilityRes
             [
                 _issue(
                     "unknown_container",
-                    f"Неизвестный контейнер: «{container_key}»."
+                    _('Неизвестный контейнер: «{}».').format(container_key)
                     if container_key
-                    else "Контейнер не выбран.",
+                    else _('Контейнер не выбран.'),
                 )
             ]
         )

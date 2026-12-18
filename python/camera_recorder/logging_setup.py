@@ -1,6 +1,7 @@
 """Настройка журналирования приложения."""
 
 from __future__ import annotations
+from .i18n import _
 
 import logging
 import logging.handlers
@@ -36,5 +37,5 @@ def setup_logging(debug: bool = False, console: bool = True) -> Path:
         stream.setFormatter(formatter)
         root.addHandler(stream)
 
-    logging.getLogger("camera_recorder").info("Camera Recorder запускается")
+    logging.getLogger("camera_recorder").info(_('Camera Recorder запускается'))
     return path

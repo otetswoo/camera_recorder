@@ -125,7 +125,7 @@ def test_packaging_uses_same_identifier():
     assert "gtk4-update-icon-cache" in spec_text
     assert "--force --quiet --include-image-data" in spec_text
     assert "update-desktop-database" in spec_text
-    assert "Release:        alt5" in spec_text
+    assert "Release:        alt1" in spec_text
     assert " -q -f -t " not in spec_text
     assert "appstreamcli refresh" not in spec_text
     assert LEGACY_ID in spec_text  # только в %post-миграции
@@ -149,7 +149,7 @@ def test_packaging_uses_same_identifier():
     assert f"/app/share/applications/{APP_ID}.desktop" in build_flatpak
     assert f"/app/share/metainfo/{APP_ID}.metainfo.xml" in build_flatpak
     assert "/app/share/icons/hicolor" in build_flatpak
-    assert __version__ == "0.3.0"
+    assert __version__ == "0.3.1"
 
 
 def test_legacy_id_absent_from_active_configuration():

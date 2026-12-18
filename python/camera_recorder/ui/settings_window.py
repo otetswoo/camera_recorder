@@ -1,6 +1,7 @@
 """Окно настроек Camera Recorder."""
 
 from __future__ import annotations
+from ..i18n import _, normalize_language
 
 import logging
 
@@ -15,6 +16,8 @@ from ..video import compatibility, encoders
 from ..video.profiles import (
     PROFILE_ORDER,
     PROFILES,
+    profile_description,
+    profile_title,
     ModeSelectionError,
     available_formats,
     available_fps,
@@ -28,7 +31,7 @@ log = logging.getLogger(__name__)
 
 class SettingsWindow(Gtk.Window):
     def __init__(self, main_window) -> None:
-        super().__init__(title="Настройки", modal=True)
+        super().__init__(title=_('Настройки'), modal=True)
         self.main = main_window
         self.set_default_size(560, 760)
         self.set_transient_for(main_window)
@@ -39,6 +42,7 @@ class SettingsWindow(Gtk.Window):
         self._codec_keys = ["auto", "h264", "hevc", "vp9", "av1"]
         self._container_keys = ["mp4", "mkv", "webm"]
         self._audio_codec_keys = ["aac", "opus"]
+        self._language_keys = ["auto", "ru", "en"]
         self._resolutions: list[tuple[int, int]] = []
         self._formats: list[str] = []
         self._rates: list[int] = []
@@ -61,31 +65,31 @@ class SettingsWindow(Gtk.Window):
         scroller.set_child(box)
 
         # --- камера -------------------------------------------------------
-        box.append(section("Камера"))
+        box.append(section(_('Камера')))
         self.camera_label = Gtk.Label(xalign=0, wrap=True)
         self.camera_label.add_css_class("hint")
         box.append(self.camera_label)
 
         self.focus_auto = Gtk.Switch()
         self.focus_auto.connect("notify::active", self._on_focus_auto)
-        box.append(self._row("Автофокус", self.focus_auto))
+        box.append(self._row(_('Автофокус'), self.focus_auto))
 
         self.focus_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
         self.focus_scale.set_draw_value(True)
         self.focus_scale.set_digits(0)
         self.focus_scale.set_value(0)
         self.focus_scale.connect("value-changed", self._on_focus_scale)
-        box.append(self._row("Ручной фокус, %", self.focus_scale, expand=True))
+        box.append(self._row(_('Ручной фокус, %'), self.focus_scale, expand=True))
 
         self.focus_status = Gtk.Label(xalign=0, wrap=True)
         self.focus_status.add_css_class("hint")
         box.append(self.focus_status)
 
         # --- запись -------------------------------------------------------
-        box.append(section("Запись"))
-        self.profile_dropdown = dropdown([PROFILES[key].title for key in PROFILE_ORDER])
+        box.append(section(_('Запись')))
+        self.profile_dropdown = dropdown([profile_title(key) for key in PROFILE_ORDER])
         self.profile_dropdown.connect("notify::selected", self._on_profile)
-        box.append(self._row("Профиль", self.profile_dropdown))
+        box.append(self._row(_('Профиль'), self.profile_dropdown))
 
         self.mode_label = Gtk.Label(xalign=0, wrap=True)
         self.mode_label.add_css_class("hint")
@@ -93,70 +97,70 @@ class SettingsWindow(Gtk.Window):
 
         self.resolution_dropdown = dropdown(["—"])
         self.resolution_dropdown.connect("notify::selected", self._on_resolution)
-        box.append(self._row("Разрешение", self.resolution_dropdown))
+        box.append(self._row(_('Разрешение'), self.resolution_dropdown))
         self.fps_dropdown = dropdown(["—"])
         self.fps_dropdown.connect("notify::selected", self._on_fps)
-        box.append(self._row("Частота кадров", self.fps_dropdown))
+        box.append(self._row(_('Частота кадров'), self.fps_dropdown))
         self.format_dropdown = dropdown(["—"])
         self.format_dropdown.connect("notify::selected", self._on_format)
-        box.append(self._row("Формат камеры", self.format_dropdown))
+        box.append(self._row(_('Формат камеры'), self.format_dropdown))
 
         self.codec_dropdown = dropdown(
-            ["Автоматически (по профилю)", "H.264", "H.265 (HEVC)", "VP9", "AV1"]
+            [_('Автоматически (по профилю)'), "H.264", "H.265 (HEVC)", "VP9", "AV1"]
         )
         self.codec_dropdown.connect("notify::selected", self._on_codec)
-        box.append(self._row("Видеокодек", self.codec_dropdown))
+        box.append(self._row(_('Видеокодек'), self.codec_dropdown))
 
         self.bitrate_spin = Gtk.SpinButton.new_with_range(100, 20000, 100)
         self.bitrate_spin.set_numeric(True)
         self.bitrate_spin.connect("value-changed", self._on_bitrate)
-        box.append(self._row("Видеобитрейт, Кбит/с", self.bitrate_spin))
+        box.append(self._row(_('Видеобитрейт, Кбит/с'), self.bitrate_spin))
 
         self.container_dropdown = dropdown(["MP4", "MKV", "WebM"])
         self.container_dropdown.connect("notify::selected", self._on_container)
-        box.append(self._row("Контейнер", self.container_dropdown))
+        box.append(self._row(_('Контейнер'), self.container_dropdown))
 
         self.compat_status = Gtk.Label(xalign=0, wrap=True)
         self.compat_status.add_css_class("hint")
         box.append(self.compat_status)
 
-        self.encoder_dropdown = dropdown(["Автоматически"])
+        self.encoder_dropdown = dropdown([_('Автоматически')])
         self.encoder_dropdown.connect("notify::selected", self._on_encoder)
-        box.append(self._row("Кодировщик", self.encoder_dropdown))
+        box.append(self._row(_('Кодировщик'), self.encoder_dropdown))
 
         self.encoder_status = Gtk.Label(xalign=0, wrap=True)
         self.encoder_status.add_css_class("hint")
         box.append(self.encoder_status)
 
         # --- звук ---------------------------------------------------------
-        box.append(section("Звук"))
+        box.append(section(_('Звук')))
         self.audio_enabled = Gtk.Switch()
         self.audio_enabled.connect("notify::active", self._on_audio_enabled)
-        box.append(self._row("Записывать звук", self.audio_enabled))
+        box.append(self._row(_('Записывать звук'), self.audio_enabled))
 
-        self.audio_dropdown = dropdown(["Системный источник по умолчанию"])
+        self.audio_dropdown = dropdown([_('Системный источник по умолчанию')])
         self.audio_dropdown.connect("notify::selected", self._on_audio_device)
-        box.append(self._row("Микрофон", self.audio_dropdown))
+        box.append(self._row(_('Микрофон'), self.audio_dropdown))
 
         self.audio_codec_dropdown = dropdown(["AAC", "Opus"])
         self.audio_codec_dropdown.connect("notify::selected", self._on_audio_codec)
-        box.append(self._row("Аудиокодек", self.audio_codec_dropdown))
+        box.append(self._row(_('Аудиокодек'), self.audio_codec_dropdown))
 
         self.audio_bitrate_spin = Gtk.SpinButton.new_with_range(32, 512, 16)
         self.audio_bitrate_spin.set_numeric(True)
         self.audio_bitrate_spin.connect("value-changed", self._on_audio_bitrate)
-        box.append(self._row("Аудиобитрейт, Кбит/с", self.audio_bitrate_spin))
+        box.append(self._row(_('Аудиобитрейт, Кбит/с'), self.audio_bitrate_spin))
 
         self.gain_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 200, 5)
         self.gain_scale.set_draw_value(True)
         self.gain_scale.set_value(100)
         self.gain_scale.connect("value-changed", self._on_gain)
-        box.append(self._row("Усиление, %", self.gain_scale, expand=True))
+        box.append(self._row(_('Усиление, %'), self.gain_scale, expand=True))
 
         self.audio_level = level_bar()
         self.audio_level.set_hexpand(True)
         level_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        level_row.append(Gtk.Label(label="Уровень", xalign=0))
+        level_row.append(Gtk.Label(label=_('Уровень'), xalign=0))
         level_row.append(self.audio_level)
         box.append(level_row)
         self.audio_hint = Gtk.Label(xalign=0, wrap=True)
@@ -164,49 +168,64 @@ class SettingsWindow(Gtk.Window):
         box.append(self.audio_hint)
 
         # --- эффекты ------------------------------------------------------
-        box.append(section("Эффекты изображения"))
+        box.append(section(_('Эффекты изображения')))
         self.blur_enabled = Gtk.Switch()
         self.blur_enabled.connect("notify::active", self._on_blur_enabled)
-        box.append(self._row("Размытие фона", self.blur_enabled))
+        box.append(self._row(_('Размытие фона'), self.blur_enabled))
 
         self.blur_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
         self.blur_scale.set_draw_value(True)
         self.blur_scale.set_value(50)
         self.blur_scale.connect("value-changed", self._on_blur_strength)
-        box.append(self._row("Степень размытия", self.blur_scale, expand=True))
+        box.append(self._row(_('Степень размытия'), self.blur_scale, expand=True))
 
         self.blur_softness = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
         self.blur_softness.set_draw_value(True)
         self.blur_softness.set_value(50)
         self.blur_softness.connect("value-changed", self._on_blur_softness)
-        box.append(self._row("Мягкость границы", self.blur_softness, expand=True))
+        box.append(self._row(_('Мягкость границы'), self.blur_softness, expand=True))
 
-        self.blur_quality = dropdown(["Высокое", "Сбалансированное", "Производительность"])
+        self.blur_quality = dropdown([_('Высокое'), _('Сбалансированное'), _('Производительность')])
         self.blur_quality.connect("notify::selected", self._on_blur_quality)
-        box.append(self._row("Качество маски", self.blur_quality))
+        box.append(self._row(_('Качество маски'), self.blur_quality))
 
         self.blur_status = Gtk.Label(xalign=0, wrap=True)
         self.blur_status.add_css_class("hint")
         box.append(self.blur_status)
 
         # --- файлы --------------------------------------------------------
-        box.append(section("Файлы"))
+        box.append(section(_('Файлы')))
         folder_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.folder_label = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
         folder_row.append(self.folder_label)
-        choose = Gtk.Button(label="Выбрать…")
+        choose = Gtk.Button(label=_('Выбрать…'))
         choose.connect("clicked", self._on_choose_folder)
         folder_row.append(choose)
         box.append(folder_row)
 
-        box.append(section("Диагностика"))
+        box.append(section(_('Диагностика')))
         self.show_stream_info = Gtk.Switch()
-        self.show_stream_info.set_tooltip_text("Показывать техническую информацию о потоке в главном окне")
+        self.show_stream_info.set_tooltip_text(_('Показывать техническую информацию о потоке в главном окне'))
         self.show_stream_info.connect("notify::active", self._on_show_stream_info)
-        box.append(self._row("Показывать информацию о потоке", self.show_stream_info))
+        box.append(self._row(_('Показывать информацию о потоке'), self.show_stream_info))
+
+        # --- интерфейс -----------------------------------------------------
+        box.append(section(_('Интерфейс')))
+        self.language_dropdown = dropdown(
+            [_('Автоматически'), _('Русский'), "English"]
+        )
+        self.language_dropdown.connect("notify::selected", self._on_language)
+        box.append(self._row(_('Язык интерфейса'), self.language_dropdown))
+        self.language_hint = Gtk.Label(
+            label=_('Изменение языка применяется после перезапуска приложения.'),
+            xalign=0,
+            wrap=True,
+        )
+        self.language_hint.add_css_class("hint")
+        box.append(self.language_hint)
 
         # --- о приложении -------------------------------------------------
-        box.append(section("О приложении"))
+        box.append(section(_('О приложении')))
         about = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         about.add_css_class("about-block")
         box.append(about)
@@ -214,14 +233,14 @@ class SettingsWindow(Gtk.Window):
         self.about_name_label.add_css_class("about-title")
         about.append(self.about_name_label)
         try:
-            version_text = str(__version__).strip() or "недоступна"
+            version_text = str(__version__).strip() or _('недоступна')
         except Exception:  # noqa: BLE001 - версия не должна ломать окно
-            version_text = "недоступна"
-        self.about_version_label = Gtk.Label(label=f"Версия {version_text}", xalign=0)
+            version_text = _('недоступна')
+        self.about_version_label = Gtk.Label(label=_('Версия {}').format(version_text), xalign=0)
         self.about_version_label.add_css_class("hint")
         about.append(self.about_version_label)
         self.about_description_label = Gtk.Label(
-            label="Приложение для предпросмотра и записи видео с веб-камеры.",
+            label=_('Приложение для предпросмотра и записи видео с веб-камеры.'),
             xalign=0,
             wrap=True,
         )
@@ -231,12 +250,12 @@ class SettingsWindow(Gtk.Window):
         if PROJECT_URL:
             link = Gtk.LinkButton.new_with_label(PROJECT_URL, PROJECT_URL)
             link.set_halign(Gtk.Align.START)
-            link.set_tooltip_text("Открыть страницу проекта на GitHub в системном браузере")
+            link.set_tooltip_text(_('Открыть страницу проекта на GitHub в системном браузере'))
             about.append(link)
             self.about_link_button = link
         else:
             self.about_link_label = Gtk.Label(
-                label="GitHub-страница проекта не указана в метаданных.",
+                label=_('GitHub-страница проекта не указана в метаданных.'),
                 xalign=0,
                 wrap=True,
             )
@@ -282,7 +301,7 @@ class SettingsWindow(Gtk.Window):
             config: Config = main.config
             camera = main.camera
             if camera is None:
-                self.camera_label.set_text("Камера не выбрана")
+                self.camera_label.set_text(_('Камера не выбрана'))
             else:
                 self.camera_label.set_text(f"{camera.name}\n{camera.detail}")
             stored = config.focus_for(camera.id) if camera else None
@@ -297,7 +316,7 @@ class SettingsWindow(Gtk.Window):
             if camera is None:
                 self.focus_scale.set_range(0, 100)
                 self.focus_scale.set_value(0)
-                self.focus_status.set_text("Управление фокусом недоступно: камера не выбрана.")
+                self.focus_status.set_text(_('Управление фокусом недоступно: камера не выбрана.'))
             elif manual_control is None:
                 self.focus_scale.set_range(0, 100)
                 self.focus_scale.set_value(0)
@@ -321,7 +340,7 @@ class SettingsWindow(Gtk.Window):
                 )
                 status = camera.focus.describe()
                 if auto:
-                    status += "; автофокус включён — ручная регулировка недоступна"
+                    status += _('; автофокус включён — ручная регулировка недоступна')
                 self.focus_status.set_text(status)
 
             try:
@@ -333,10 +352,16 @@ class SettingsWindow(Gtk.Window):
             self._refresh_mode_label()
             self._refresh_camera_modes()
             self._refresh_compatibility(config)
+            try:
+                self.language_dropdown.set_selected(
+                    self._language_keys.index(normalize_language(config.language))
+                )
+            except ValueError:
+                self.language_dropdown.set_selected(0)
             self.bitrate_spin.set_value(config.bitrate_kbps)
             self.audio_bitrate_spin.set_value(config.audio_bitrate_kbps)
 
-            labels = ["Автоматически"]
+            labels = [_('Автоматически')]
             self._encoder_factories = ["auto"]
             current_index = 0
             selected_container = (
@@ -367,16 +392,16 @@ class SettingsWindow(Gtk.Window):
                     current_index = index
             self.encoder_dropdown.set_model(Gtk.StringList.new(labels))
             self.encoder_dropdown.set_selected(current_index)
-            selected = config.encoder if config.encoder != "auto" else "автоматический выбор"
+            selected = config.encoder if config.encoder != "auto" else _('автоматический выбор')
             if config.encoder not in self._encoder_factories:
-                selected += " (несовместим с выбранной комбинацией)"
-            self.encoder_status.set_text(f"Выбрано: {selected}; проверка выполняется в фоне.")
+                selected += _(' (несовместим с выбранной комбинацией)')
+            self.encoder_status.set_text(_('Выбрано: {}; проверка выполняется в фоне.').format(selected))
 
             self.audio_enabled.set_active(config.audio_enabled)
             self._refresh_audio()
             self.gain_scale.set_value(config.mic_gain)
             self.audio_hint.set_text(
-                "При недоступности микрофона запись продолжится без звука."
+                _('При недоступности микрофона запись продолжится без звука.')
             )
 
             self.show_stream_info.set_active(bool(config.show_stream_info))
@@ -393,13 +418,13 @@ class SettingsWindow(Gtk.Window):
             self.blur_softness.set_sensitive(available)
             self.blur_quality.set_sensitive(available)
             if available:
-                text = f"Доступно: {message}"
+                text = _('Доступно: {}').format(message)
             else:
-                text = f"Недоступно: {message}"
+                text = _('Недоступно: {}').format(message)
                 if config.blur_enabled:
-                    text += ". Настройка сохранена, но эффект не применён: компоненты размытия недоступны."
+                    text += _('. Настройка сохранена, но эффект не применён: компоненты размытия недоступны.')
                 else:
-                    text += ". Установите OpenCV/ONNX Runtime или используйте сборку с vendor-зависимостями."
+                    text += _('. Установите OpenCV/ONNX Runtime или используйте сборку с vendor-зависимостями.')
             self.blur_status.set_text(text)
 
             self.folder_label.set_text(config.output_dir)
@@ -441,7 +466,7 @@ class SettingsWindow(Gtk.Window):
         )
         self._codec_keys = ["auto"] + codecs if codecs else []
         codec_labels = [
-            "Автоматически (по профилю)"
+            _('Автоматически (по профилю)')
             if key == "auto"
             else compatibility.VIDEO_LABELS.get(key, key)
             for key in self._codec_keys
@@ -477,7 +502,7 @@ class SettingsWindow(Gtk.Window):
                 profile=profile,
                 encoder="auto",
             )
-            text = result.reason or "Нет доступных контейнеров GStreamer."
+            text = result.reason or _('Нет доступных контейнеров GStreamer.')
         elif not self._codec_keys:
             result = compatibility.check_compatibility(
                 selected_container,
@@ -486,33 +511,32 @@ class SettingsWindow(Gtk.Window):
                 encoder="auto",
             )
             text = result.reason or (
-                f"Нет доступного видеокодека для контейнера "
-                f"{encoders.container_spec(selected_container).title}."
+                _('Нет доступного видеокодека для контейнера {}.').format(encoders.container_spec(selected_container).title)
             )
         elif not audio_codes:
             result = compatibility.resolve_audio(selected_container, "auto")
-            text = result.reason or "Нет доступного аудиокодека GStreamer."
+            text = result.reason or _('Нет доступного аудиокодека GStreamer.')
         else:
-            text = "Доступные контейнеры и кодеки определяются установленными плагинами GStreamer."
+            text = _('Доступные контейнеры и кодеки определяются установленными плагинами GStreamer.')
         self.compat_status.set_text(text)
 
     def _refresh_mode_label(self) -> None:
         camera = self.main.camera
         if camera is None:
-            self.mode_label.set_text("Камера не выбрана; применяются сохранённые настройки.")
+            self.mode_label.set_text(_('Камера не выбрана; применяются сохранённые настройки.'))
             return
         plan = getattr(self.main, "plan", None)
         if plan is None:
             self.mode_label.set_text(
-                "Режим не подтверждён. Выберите доступный режим в главном окне."
+                _('Режим не подтверждён. Выберите доступный режим в главном окне.')
             )
             return
         preview = getattr(self.main, "preview", None)
         actual = getattr(preview, "actual_mode", None)
-        text = f"Применено: {actual.width}×{actual.height}@{actual.fps:g} {actual.format}" if actual else f"Запланировано: {plan.label}"
+        text = _('Применено: {}×{}@{:g} {}').format(actual.width, actual.height, actual.fps, actual.format) if actual else _('Запланировано: {}').format(plan.label)
         if self.main.config.profile_modified:
-            text += "; профиль изменён вручную (повторный выбор профиля вернёт стандарт)"
-        self.mode_label.set_text(text + f"; {self.main.config.bitrate_kbps} Кбит/с")
+            text += _('; профиль изменён вручную (повторный выбор профиля вернёт стандарт)')
+        self.mode_label.set_text(text + _('; {} Кбит/с').format(self.main.config.bitrate_kbps))
 
     def _refresh_camera_modes(self) -> None:
         camera = self.main.camera
@@ -529,7 +553,7 @@ class SettingsWindow(Gtk.Window):
         height = plan.height if plan else self.main.config.height
         self.resolution_dropdown.set_model(
             Gtk.StringList.new(
-                [f"{w}×{h}" for w, h in self._resolutions] + ["Другое разрешение…"]
+                [f"{w}×{h}" for w, h in self._resolutions] + [_('Другое разрешение…')]
             )
         )
         try:
@@ -578,7 +602,7 @@ class SettingsWindow(Gtk.Window):
         )
 
     def _refresh_audio(self) -> None:
-        labels = ["Системный источник по умолчанию"]
+        labels = [_('Системный источник по умолчанию')]
         self._audio_ids = [None]
         selected = 0
         for index, device in enumerate(self.main.audio_devices, start=1):
@@ -595,7 +619,7 @@ class SettingsWindow(Gtk.Window):
             return
         self.audio_level.set_value(max(0.0, min(1.0, amplitude)))
         self.audio_hint.set_text(
-            f"Пик {peak_db:.1f} dBFS" + (" — близко к перегрузке" if peak_db > -1.0 else "")
+            _('Пик {:.1f} dBFS').format(peak_db) + (_(' — близко к перегрузке') if peak_db > -1.0 else "")
         )
 
     # ---------------------------------------------------------------- callbacks
@@ -649,13 +673,13 @@ class SettingsWindow(Gtk.Window):
             self.refresh()
             return
         if getattr(self.main, "recording", False) or getattr(self.main, "_busy", False):
-            self.main.show_message("Во время записи разрешение изменить нельзя", error=True)
+            self.main.show_message(_('Во время записи разрешение изменить нельзя'), error=True)
             self.refresh()
             return
         resolutions = available_resolutions(camera.modes)
         supported = ", ".join(f"{w}×{h}" for w, h in resolutions)
         plan = getattr(self.main, "plan", None)
-        dialog = Gtk.Window(title="Своё разрешение", modal=True, transient_for=self)
+        dialog = Gtk.Window(title=_('Своё разрешение'), modal=True, transient_for=self)
         dialog.set_default_size(380, -1)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         box.set_margin_top(14)
@@ -664,7 +688,7 @@ class SettingsWindow(Gtk.Window):
         box.set_margin_end(14)
         dialog.set_child(box)
         hint = Gtk.Label(
-            label=f"Камера поддерживает только перечисленные разрешения:\n{supported}",
+            label=_('Камера поддерживает только перечисленные разрешения:\n{}').format(supported),
             xalign=0,
             wrap=True,
         )
@@ -674,12 +698,12 @@ class SettingsWindow(Gtk.Window):
         height_spin = Gtk.SpinButton.new_with_range(120, 4320, 1)
         width_spin.set_value(plan.width if plan else self.main.config.width)
         height_spin.set_value(plan.height if plan else self.main.config.height)
-        box.append(self._row("Ширина, px", width_spin))
-        box.append(self._row("Высота, px", height_spin))
+        box.append(self._row(_('Ширина, px'), width_spin))
+        box.append(self._row(_('Высота, px'), height_spin))
         buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         buttons.set_halign(Gtk.Align.END)
-        cancel = Gtk.Button(label="Отмена")
-        apply = Gtk.Button(label="Применить")
+        cancel = Gtk.Button(label=_('Отмена'))
+        apply = Gtk.Button(label=_('Применить'))
         apply.add_css_class("suggested-action")
         buttons.append(cancel)
         buttons.append(apply)
@@ -695,7 +719,7 @@ class SettingsWindow(Gtk.Window):
             height = int(height_spin.get_value())
             if (width, height) not in resolutions:
                 self.main.show_message(
-                    f"Разрешение {width}×{height} не поддерживается камерой. Доступны: {supported}",
+                    _('Разрешение {}×{} не поддерживается камерой. Доступны: {}').format(width, height, supported),
                     error=True,
                 )
                 close_dialog()
@@ -852,6 +876,19 @@ class SettingsWindow(Gtk.Window):
         quality = ("high", "balanced", "performance")[max(0, min(2, widget.get_selected()))]
         self.main.set_blur_quality(quality)
 
+    def _on_language(self, widget: Gtk.DropDown, _param) -> None:
+        if self._updating:
+            return
+        index = widget.get_selected()
+        if not (0 <= index < len(self._language_keys)):
+            return
+        key = self._language_keys[index]
+        method = getattr(self.main, "set_language_setting", None)
+        if callable(method):
+            method(key)
+        else:
+            self.main.config.language = key
+
     def _on_choose_folder(self, _button: Gtk.Button) -> None:
         if self._disposed:
             return
@@ -860,18 +897,18 @@ class SettingsWindow(Gtk.Window):
         # Gtk.FileChooserNative, доступный с GTK 4.0.
         if hasattr(Gtk, "FileDialog"):
             try:
-                dialog = Gtk.FileDialog(title="Каталог для записей")
+                dialog = Gtk.FileDialog(title=_('Каталог для записей'))
                 dialog.select_folder(self, None, self._on_folder_selected)
                 return
             except Exception as error:  # noqa: BLE001
                 log.warning("Gtk.FileDialog недоступен, используется FileChooserNative: %s", error)
         try:
             dialog = Gtk.FileChooserNative.new(
-                "Каталог для записей",
+                _('Каталог для записей'),
                 self,
                 Gtk.FileChooserAction.SELECT_FOLDER,
-                "Выбрать",
-                "Отмена",
+                _('Выбрать'),
+                _('Отмена'),
             )
             dialog.set_modal(True)
             dialog.connect("response", self._on_folder_native_response)
@@ -879,7 +916,7 @@ class SettingsWindow(Gtk.Window):
             dialog.show()
         except Exception as error:  # noqa: BLE001
             log.error("Не удалось открыть диалог выбора каталога: %s", error)
-            self.main.show_message(f"Не удалось открыть диалог выбора каталога: {error}", error=True)
+            self.main.show_message(_('Не удалось открыть диалог выбора каталога: {}').format(error), error=True)
 
     def _on_folder_selected(self, dialog: Gtk.FileDialog, result) -> None:
         if self._disposed:

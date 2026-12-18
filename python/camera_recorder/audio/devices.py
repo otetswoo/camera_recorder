@@ -1,6 +1,7 @@
 """Аудиоустройства ввода."""
 
 from __future__ import annotations
+from ..i18n import _
 
 from dataclasses import dataclass
 
@@ -17,7 +18,7 @@ class AudioDevice:
     @property
     def label(self) -> str:
         if self.is_default:
-            return f"{self.name} (по умолчанию)"
+            return _('{} (по умолчанию)').format(self.name)
         return self.name
 
     @property
@@ -27,7 +28,7 @@ class AudioDevice:
             return "pulsesrc"
         if api == "alsa":
             return "alsasrc"
-        raise ValueError(f"неподдерживаемый API аудиоисточника: {self.api}")
+        raise ValueError(_('неподдерживаемый API аудиоисточника: {}').format(self.api))
 
     @property
     def source_label(self) -> str:
@@ -37,5 +38,5 @@ class AudioDevice:
     def detail(self) -> str:
         parts = [self.device or "default", self.api]
         if self.linked_camera:
-            parts.append(f"камера {self.linked_camera}")
+            parts.append(_('камера {}').format(self.linked_camera))
         return " · ".join(parts)

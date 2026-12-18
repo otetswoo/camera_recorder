@@ -11,6 +11,7 @@ from gi.repository import Gio, Gst, Gtk  # noqa: E402
 
 from . import APP_ID, APP_NAME
 from .config import Config
+from .i18n import set_language
 from .ui.main_window import MainWindow
 
 log = logging.getLogger(__name__)
@@ -32,6 +33,7 @@ class CameraRecorderApplication(Gtk.Application):
         if not Gst.is_initialized():
             Gst.init(None)
         self.config, self.warning = Config.load()
+        set_language(self.config.language)
         log.info("конфигурация: %s", Config.__module__)
 
     def do_activate(self) -> None:

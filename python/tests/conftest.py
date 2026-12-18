@@ -25,3 +25,14 @@ def hardware_enabled() -> bool:
 from camera_recorder.utils.paths import ensure_vendor_path  # noqa: E402
 
 ensure_vendor_path()
+
+
+@pytest.fixture(autouse=True)
+def _reset_language():
+    from camera_recorder import i18n
+
+    i18n.set_language("auto")
+    try:
+        yield
+    finally:
+        i18n.set_language("auto")

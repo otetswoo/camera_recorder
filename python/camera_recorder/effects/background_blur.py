@@ -1,6 +1,7 @@
 """Размытие фона в отдельном потоке между appsink и appsrc."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import logging
 import os
@@ -233,14 +234,13 @@ class BlurProcessor:
     def __init__(self, settings: BlurSettings, path=None, threads: int = 2) -> None:
         if np is None:
             raise SegmentationError(
-                "Для размытия фона не установлен numpy (python3-module-numpy)."
+                _('Для размытия фона не установлен numpy (python3-module-numpy).')
             )
         try:
             import cv2  # type: ignore
         except Exception as error:  # noqa: BLE001 - сообщаем реальную причину импорта
             raise SegmentationError(
-                "Для размытия фона установите OpenCV (python3-module-opencv) "
-                f"или проверьте его зависимости: {type(error).__name__}: {error}"
+                _('Для размытия фона установите OpenCV (python3-module-opencv) или проверьте его зависимости: {}: {}').format(type(error).__name__, error)
             ) from error
         self.cv2 = cv2
         self.settings = settings

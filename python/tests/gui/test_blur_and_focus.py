@@ -72,6 +72,10 @@ class StubMain(Gtk.Window):
     def set_blur_quality(self, value):
         self.calls.append(("blur-quality", value))
 
+    def set_language_setting(self, value):
+        self.calls.append(("language", value))
+        self.config.language = value
+
     def set_focus_auto(self, value):
         self.calls.append(("auto", value))
 
@@ -300,3 +304,51 @@ def test_settings_has_all_recording_controls_and_about():
     settings.close()
     _pump(0.2)
     assert stub.settings_window is None if hasattr(stub, "settings_window") else True
+
+
+def test_language_interface_and_english_layout():
+    from camera_recorder import i18n
+
+    previous = i18n.current_setting()
+    stub = StubMain(blur=(True, "model ok"))
+    try:
+        i18n.set_language("en")
+        settings = _make(stub)
+        try:
+            assert settings.get_title() == "Settings"
+            assert settings.language_hint.get_wrap() is True
+            assert settings.language_hint.get_text() == (
+                "Changing the language takes effect after restarting the application."
+            )
+            language_model = settings.language_dropdown.get_model()
+            language_labels = [
+                language_model.get_string(i)
+                for i in range(language_model.get_n_items())
+            ]
+            assert language_labels == ["Automatic", "Russian", "English"]
+            profile_model = settings.profile_dropdown.get_model()
+            profile_labels = [
+                profile_model.get_string(i)
+                for i in range(profile_model.get_n_items())
+            ]
+            assert profile_labels == ["Minimal", "Standard", "High quality"]
+            for text in (
+                settings.get_title(),
+                *language_labels,
+                *profile_labels,
+                settings.language_hint.get_text(),
+                settings.compat_status.get_text(),
+            ):
+                assert not any("\u0400" <= char <= "\u04ff" for char in text), text
+            assert settings.compat_status.get_wrap() is True
+            settings.language_dropdown.set_selected(1)
+            _pump(0.1)
+            assert ("language", "ru") in stub.calls
+            assert stub.config.language == "ru"
+        finally:
+            settings.destroy()
+            _pump(0.1)
+    finally:
+        stub.destroy()
+        _pump(0.1)
+        i18n.set_language(previous)

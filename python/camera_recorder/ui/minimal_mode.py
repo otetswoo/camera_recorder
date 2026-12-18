@@ -1,6 +1,7 @@
 """Плавающая панель минималистичного режима."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import gi
 
@@ -33,11 +34,11 @@ class MinimalPanel(Gtk.Box):
 
         self.audio_icon = Gtk.Image()
         self.audio_icon.set_pixel_size(20)
-        apply_mic_state(self.audio_icon, "off", "Микрофон отключён")
+        apply_mic_state(self.audio_icon, "off", _('Микрофон отключён'))
         self.append(self.audio_icon)
 
         self.exit = Gtk.Button.new_from_icon_name("window-close-symbolic")
-        self.exit.set_tooltip_text("Выйти из минималистичного режима (Esc)")
+        self.exit.set_tooltip_text(_('Выйти из минималистичного режима (Esc)'))
         self.exit.add_css_class("flat")
         self.exit.connect("clicked", lambda _button: on_exit())
         self.append(self.exit)
@@ -47,18 +48,18 @@ class MinimalPanel(Gtk.Box):
         if recording:
             self.record.add_css_class("recording")
             self.record.set_label("■")
-            self.record.set_tooltip_text("Остановить запись")
+            self.record.set_tooltip_text(_('Остановить запись'))
         else:
             self.record.remove_css_class("recording")
             self.record.set_label("●")
-            self.record.set_tooltip_text("Начать запись")
+            self.record.set_tooltip_text(_('Начать запись'))
 
     def set_audio_state(self, state: str, tooltip: str) -> None:
         apply_mic_state(self.audio_icon, state, tooltip)
 
     def set_audio(self, active: bool, overloading: bool = False) -> None:
         state = "active" if overloading else ("idle" if active else "off")
-        tooltip = "Микрофон: перегрузка" if overloading else ("Микрофон включён" if active else "Микрофон отключён")
+        tooltip = _('Микрофон: перегрузка') if overloading else (_('Микрофон включён') if active else _('Микрофон отключён'))
         self.set_audio_state(state, tooltip)
 
     def set_busy(self, busy: bool) -> None:

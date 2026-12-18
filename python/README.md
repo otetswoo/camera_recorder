@@ -1,4 +1,4 @@
-# Camera Recorder 0.3.0 (Python)
+# Camera Recorder 0.3.1 (Python)
 
 [Русский](#русский) / [English](#english)
 

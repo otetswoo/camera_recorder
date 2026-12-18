@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "camera-recorder"
-version = "0.3.0"
+version = "0.3.1"
 description = "Webcam preview and recording application for Linux with GTK4 and GStreamer"
 readme = "README.md"
 requires-python = ">=3.10"

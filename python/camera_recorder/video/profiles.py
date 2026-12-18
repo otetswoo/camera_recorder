@@ -1,6 +1,7 @@
 """Три профиля записи и единый подбор совместимых режимов камеры."""
 
 from __future__ import annotations
+from ..i18n import _
 
 from dataclasses import dataclass
 
@@ -52,7 +53,7 @@ class ModePlan:
     def label(self) -> str:
         text = f"{self.width}×{self.height}@{self.target_fps} {self.format}"
         if self.capture_fps != self.target_fps:
-            text += f" (захват {self.capture_fps})"
+            text += _(' (захват {})').format(self.capture_fps)
         return text
 
     @property
@@ -112,6 +113,14 @@ def profile_spec(kind: str) -> ProfileSpec:
     return PROFILES[normalize_profile(kind)]
 
 
+def profile_title(kind: str) -> str:
+    return _(profile_spec(kind).title)
+
+
+def profile_description(kind: str) -> str:
+    return _(profile_spec(kind).description)
+
+
 def available_resolutions(modes: list[VideoMode] | tuple[VideoMode, ...]) -> list[tuple[int, int]]:
     return sorted({(mode.width, mode.height) for mode in modes}, key=lambda item: (item[0] * item[1], item))
 
@@ -157,12 +166,12 @@ def find_mode(
 ) -> VideoMode:
     """Строгая проверка ручного выбора: без молчаливой подмены параметров."""
     if not modes:
-        raise ModeSelectionError("камера не сообщила доступные режимы")
+        raise ModeSelectionError(_('камера не сообщила доступные режимы'))
     same_size = [mode for mode in modes if mode.width == width and mode.height == height]
     if not same_size:
         resolutions = ", ".join(f"{w}×{h}" for w, h in available_resolutions(modes))
         raise ModeSelectionError(
-            f"разрешение {width}×{height} не поддерживается камерой; доступны: {resolutions}"
+            _('разрешение {}×{} не поддерживается камерой; доступны: {}').format(width, height, resolutions)
         )
     code = format.strip().upper() if format else None
     if code:
@@ -172,7 +181,7 @@ def find_mode(
         if not same_size:
             formats = ", ".join(available_formats(modes, width, height))
             raise ModeSelectionError(
-                f"формат {code} недоступен для {width}×{height}; доступны: {formats}"
+                _('формат {} недоступен для {}×{}; доступны: {}').format(code, width, height, formats)
             )
     if fps is not None:
         exact = [mode for mode in same_size if mode.fps == fps]
@@ -181,7 +190,7 @@ def find_mode(
                 modes, width, height, code or (same_size[0].format if same_size else None)
             ))
             raise ModeSelectionError(
-                f"частота {fps} кадров/с недоступна для выбранного режима; доступны: {rates}"
+                _('частота {} кадров/с недоступна для выбранного режима; доступны: {}').format(fps, rates)
             )
         same_size = exact
     return max(same_size, key=lambda mode: (mode.fps, mode.format != "MJPG"))
@@ -224,7 +233,7 @@ def plan_mode(
     format: str | None = None,
 ) -> ModePlan:
     if not modes:
-        raise ModeSelectionError("камера не сообщила ни одного режима")
+        raise ModeSelectionError(_('камера не сообщила ни одного режима'))
     pool = list(modes)
     if format:
         code = format.strip().upper()
@@ -232,7 +241,7 @@ def plan_mode(
             code = "MJPG"
         filtered = [mode for mode in pool if mode.format == code]
         if not filtered:
-            raise ModeSelectionError(f"формат {code} не поддерживается камерой")
+            raise ModeSelectionError(_('формат {} не поддерживается камерой').format(code))
         pool = filtered
 
     exact = [mode for mode in pool if mode.width == width and mode.height == height]
@@ -322,7 +331,7 @@ def build_plan(
 ) -> tuple[ModePlan, int]:
     """Строит план профиля только из реально поддерживаемых камерой режимов."""
     if not modes:
-        raise ModeSelectionError("нет режимов камеры")
+        raise ModeSelectionError(_('нет режимов камеры'))
     key = normalize_profile(kind)
     if key == PROFILE_MINIMAL:
         return _minimal_plan(list(modes))

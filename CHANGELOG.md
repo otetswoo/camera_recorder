@@ -11,6 +11,10 @@
 со следующих релизов используется тег `vMAJOR.MINOR.PATCH`; исторический тег `0.3.0`
 сохранён без изменений.
 
+### 0.3.1 — 2026-12-18
+
+- Добавлена локализация интерфейса на русский и английский языки (ru/en); язык интерфейса определяется автоматически, может быть выбран в настройках и сохраняется в `config.json` (поле `language`).
+
 ### 0.3.0 — 2026-12-16
 
 - Информация о потоке показывается существующим блоком в правом верхнем углу главного окна; переключатель «Показывать информацию о потоке» управляет его видимостью без отдельного окна.
@@ -104,6 +108,10 @@
 All notable user-visible changes to Camera Recorder are documented here. Versions follow
 [Semantic Versioning](https://semver.org/). Starting with subsequent releases, Git tags use
 the `vMAJOR.MINOR.PATCH` format; the historical `0.3.0` tag is preserved unchanged.
+
+### 0.3.1 — 2026-12-18
+
+- Added Russian and English interface localization (ru/en); the interface language is detected automatically, can be selected in settings and is saved to `config.json` (the `language` field).
 
 ### 0.3.0 — 2026-12-16
 

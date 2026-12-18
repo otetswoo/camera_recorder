@@ -47,6 +47,12 @@
     <control>pointing</control>
   </supports>
   <releases>
+    <release version="0.3.1" date="2026-12-18">
+      <description>
+        <p>Russian and English interface localization with automatic language detection and language selection in settings.</p>
+        <p xml:lang="ru">Локализация интерфейса на русский и английский языки, автоопределение языка и выбор языка в настройках.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-16">
       <description>
         <p>Camera profiles, manual camera mode selection and updated GNOME integration.</p>

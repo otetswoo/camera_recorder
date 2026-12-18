@@ -1,6 +1,7 @@
 """Пользовательская конфигурация Camera Recorder (схема v2)."""
 
 from __future__ import annotations
+from .i18n import _
 
 import json
 import logging
@@ -10,6 +11,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
+from .i18n import normalize_language
 from .utils.paths import config_path, default_output_dir
 from .video.profiles import (
     PROFILE_ORDER,
@@ -100,6 +102,7 @@ class StoredFocus:
 @dataclass
 class Config:
     schema_version: int = SCHEMA_VERSION
+    language: str = "auto"
     camera: str | None = None
     profile: str = PROFILE_STANDARD
     profile_modified: bool = False
@@ -132,6 +135,7 @@ class Config:
     extra: dict[str, Any] = field(default_factory=dict, repr=False)
 
     def normalize(self) -> None:
+        self.language = normalize_language(self.language)
         self.profile = normalize_profile(self.profile)
         self.width = _clamp(self.width, 160, 7680)
         self.height = _clamp(self.height, 120, 4320)
@@ -201,6 +205,7 @@ class Config:
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
             "schema-version": SCHEMA_VERSION,
+            "language": self.language,
             "camera": self.camera,
             "profile": self.profile,
             "profile-modified": self.profile_modified,
@@ -251,6 +256,7 @@ class Config:
             raw_format = "MJPG" if bool(data.get("mjpeg", False)) else "YUYV"
         config = cls(
             schema_version=raw_version,
+            language=normalize_language(data.get("language", data.get("language-code", "auto"))),
             camera=_optional_str(data.get("camera")),
             profile=normalize_profile(data.get("profile")),
             profile_modified=bool(data.get("profile-modified", False)),
@@ -347,19 +353,19 @@ class Config:
             return cls(), None
         except OSError as error:
             log.warning("не удалось прочитать настройки %s: %s", target, error)
-            return cls(), f"Файл настроек недоступен ({error}). Использованы значения по умолчанию."
+            return cls(), _('Файл настроек недоступен ({}). Использованы значения по умолчанию.').format(error)
         try:
             data = json.loads(text)
         except (json.JSONDecodeError, UnicodeDecodeError) as error:
             log.warning("файл настроек повреждён (%s): %s", target, error)
-            return cls(), "Файл настроек повреждён. Использованы значения по умолчанию."
+            return cls(), _('Файл настроек повреждён. Использованы значения по умолчанию.')
         if not isinstance(data, dict):
-            return cls(), "Файл настроек имеет неверный формат. Использованы значения по умолчанию."
+            return cls(), _('Файл настроек имеет неверный формат. Использованы значения по умолчанию.')
         try:
             return cls.from_dict(data), None
         except (TypeError, ValueError) as error:
             log.warning("не удалось разобрать настройки: %s", error)
-            return cls(), "Файл настроек повреждён. Использованы значения по умолчанию."
+            return cls(), _('Файл настроек повреждён. Использованы значения по умолчанию.')
 
     @classmethod
     def reset(cls, path: Path | None = None) -> "Config":

@@ -1,6 +1,7 @@
 """Аудиоветка GStreamer для записи AAC."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import logging
 import math
@@ -80,7 +81,7 @@ def _make_audio_encoder(codec: str = "aac", bitrate_kbps: int = 128) -> tuple[Gs
             except (TypeError, ValueError):
                 pass
         return element, parser
-    raise RuntimeError(f"Не найден {codec.upper()}-кодировщик или парсер GStreamer")
+    raise RuntimeError(_('Не найден {}-кодировщик или парсер GStreamer').format(codec.upper()))
 
 
 def build_audio_branch(
@@ -99,12 +100,11 @@ def build_audio_branch(
     source = Gst.ElementFactory.make(factory, "audio-source")
     if source is None:
         raise RuntimeError(
-            f"Не найден GStreamer-элемент {factory} для аудиоисточника {device.api}; "
-            "установите gst-plugins-base1.0 (ALT) или gstreamer1.0-plugins-base (Debian/Ubuntu)"
+            _('Не найден GStreamer-элемент {} для аудиоисточника {}; установите gst-plugins-base1.0 (ALT) или gstreamer1.0-plugins-base (Debian/Ubuntu)').format(factory, device.api)
         )
     if device.device:
         if source.find_property("device") is None:
-            raise RuntimeError(f"Источник {factory} не поддерживает выбор устройства")
+            raise RuntimeError(_('Источник {} не поддерживает выбор устройства').format(factory))
         source.set_property("device", device.device)
     source.set_property("do-timestamp", True)
 
@@ -127,7 +127,7 @@ def build_audio_branch(
     missing = [name for name, element in named_elements if element is None]
     if missing:
         raise RuntimeError(
-            "Не хватает элементов аудиоветки GStreamer: " + ", ".join(missing)
+            _('Не хватает элементов аудиоветки GStreamer: ') + ", ".join(missing)
         )
 
     filter_.set_property("caps", Gst.Caps.from_string("audio/x-raw,rate=48000,channels=2"))
@@ -150,10 +150,10 @@ def build_audio_branch(
     try:
         for element in elements:
             if not pipeline.add(element):
-                raise RuntimeError(f"не удалось добавить {element.get_name()}")
+                raise RuntimeError(_('не удалось добавить {}').format(element.get_name()))
         for left, right in zip(elements, elements[1:]):
             if not left.link(right):
-                raise RuntimeError(f"не удалось связать {left.get_name()} → {right.get_name()}")
+                raise RuntimeError(_('не удалось связать {} → {}').format(left.get_name(), right.get_name()))
 
         try:
             audio_pad = mux.request_pad_simple("audio_%u")
@@ -161,9 +161,9 @@ def build_audio_branch(
             audio_pad = None
         if audio_pad is not None:
             if queue.get_static_pad("src").link(audio_pad) != Gst.PadLinkReturn.OK:
-                raise RuntimeError(f"не удалось подключить звук {codec} к {mux.get_factory().get_name()}")
+                raise RuntimeError(_('не удалось подключить звук {} к {}').format(codec, mux.get_factory().get_name()))
         elif not queue.link(mux):
-            raise RuntimeError(f"не удалось подключить звук {codec} к {mux.get_factory().get_name()}")
+            raise RuntimeError(_('не удалось подключить звук {} к {}').format(codec, mux.get_factory().get_name()))
 
         for element in elements:
             element.sync_state_with_parent()

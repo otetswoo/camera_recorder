@@ -1,6 +1,7 @@
 """Высокоуровневое управление фокусом конкретной камеры."""
 
 from __future__ import annotations
+from ..i18n import _
 
 import logging
 import threading
@@ -43,7 +44,7 @@ class FocusController:
     def set_manual_percent(self, percent: float) -> int:
         control = self.capabilities.absolute
         if control is None:
-            raise v4l2.V4L2Error(95, "камера не поддерживает ручной фокус")
+            raise v4l2.V4L2Error(95, _('камера не поддерживает ручной фокус'))
         value = control.value_for_percent(percent)
         v4l2.set_absolute_focus(self.path, value)
         self.refresh()

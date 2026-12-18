@@ -219,8 +219,8 @@ def check_app_integration(errors: list[str]) -> None:
         spec_text = spec_path.read_text(encoding="utf-8")
         if "gtk4-update-icon-cache" not in spec_text or "--include-image-data" not in spec_text:
             errors.append("RPM spec: кэш иконок не обновляется штатной командой ALT")
-        if "Release:        alt5" not in spec_text:
-            errors.append("RPM spec: ожидается Release alt5")
+        if "Release:        alt1" not in spec_text:
+            errors.append("RPM spec: ожидается Release alt1")
     icons = ROOT / "python/data/icons/hicolor"
     for relative in (
         f"scalable/apps/{EXPECTED_APP_ID}.svg",

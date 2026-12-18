@@ -1,6 +1,7 @@
 """Проверка зависимостей и определение графического backend без привязки к рабочему столу."""
 
 from __future__ import annotations
+from .i18n import _
 
 import ctypes.util
 import getpass
@@ -58,7 +59,7 @@ def module_version(module_name: str) -> str | None:
     except Exception:  # noqa: BLE001 - проверка необязательного компонента
         return None
     version = getattr(module, "__version__", None)
-    return str(version) if version is not None else "установлен"
+    return str(version) if version is not None else _('установлен')
 
 
 def os_release() -> dict[str, str]:
@@ -107,26 +108,25 @@ def _load_namespace(namespace: str, version: str, component: str):
         import gi
     except Exception as error:  # noqa: BLE001
         raise DependencyError(
-            f"Не установлен PyGObject (модуль gi): {error}. {package_hint('pygobject')}."
+            _('Не установлен PyGObject (модуль gi): {}. {}.').format(error, package_hint('pygobject'))
         ) from error
     try:
         gi.require_version(namespace, version)
     except Exception as error:  # noqa: BLE001
         runtime = ""
         if namespace in ("Gtk", "Gdk"):
-            runtime = " Библиотека GTK4 " + ("найдена" if library_present("gtk-4") else "не найдена") + "."
+            runtime = _(' Библиотека GTK4 ') + (_('найдена') if library_present("gtk-4") else _('не найдена')) + "."
         raise DependencyError(
-            f"Недоступен GI typelib {namespace}-{version}: {error}.{runtime} "
-            f"Нужен пакет GIR typelib, а не только runtime-библиотека. {package_hint(component)}."
+            _('Недоступен GI typelib {}-{}: {}.{} Нужен пакет GIR typelib, а не только runtime-библиотека. {}.').format(namespace, version, error, runtime, package_hint(component))
         ) from error
     try:
         return importlib.import_module(f"gi.repository.{namespace}")
     except Exception as error:  # noqa: BLE001
         runtime = ""
         if namespace in ("Gtk", "Gdk"):
-            runtime = " Библиотека GTK4 " + ("найдена" if library_present("gtk-4") else "не найдена") + "."
+            runtime = _(' Библиотека GTK4 ') + (_('найдена') if library_present("gtk-4") else _('не найдена')) + "."
         raise DependencyError(
-            f"Не удалось загрузить {namespace}-{version}: {error}.{runtime} {package_hint(component)}."
+            _('Не удалось загрузить {}-{}: {}.{} {}.').format(namespace, version, error, runtime, package_hint(component))
         ) from error
 
 
@@ -148,10 +148,10 @@ def require_gui_dependencies():
     try:
         import gi
 
-        _ = gi.__version__
+        _gi_version = gi.__version__
     except Exception as error:  # noqa: BLE001
         raise DependencyError(
-            f"Не установлен PyGObject (модуль gi): {error}. {package_hint('pygobject')}."
+            _('Не установлен PyGObject (модуль gi): {}. {}.').format(error, package_hint('pygobject'))
         ) from error
     gtk, gdk = require_gtk()
     gst, gstapp = require_gstreamer()
@@ -162,7 +162,7 @@ def display_backend(display=None) -> dict[str, Any]:
     """Определяет фактический GDK backend, не полагаясь только на переменные."""
     info: dict[str, Any] = {
         "backend": "unknown",
-        "label": "не определён",
+        "label": _('не определён'),
         "type": "",
         "xwayland": False,
         "session_type": os.environ.get("XDG_SESSION_TYPE", "").lower() or "unknown",
@@ -182,13 +182,13 @@ def display_backend(display=None) -> dict[str, Any]:
         except Exception:  # noqa: BLE001
             display = None
     if display is None:
-        info["reason"] = "графическое соединение недоступно"
+        info["reason"] = _('графическое соединение недоступно')
         return info
     type_name = type(display).__name__
     info["type"] = type_name
     lower = type_name.lower()
     if "wayland" in lower:
-        info.update(backend="wayland", label="нативный Wayland")
+        info.update(backend="wayland", label=_('нативный Wayland'))
     elif "x11" in lower:
         info["backend"] = "x11"
         session_wayland = info["session_type"] == "wayland"
@@ -196,20 +196,19 @@ def display_backend(display=None) -> dict[str, Any]:
         if session_wayland or wayland_available:
             info.update(
                 backend="xwayland",
-                label="X11 через XWayland",
+                label=_('X11 через XWayland'),
                 xwayland=True,
-                reason="GDK выбрал X11 при доступной Wayland-сессии или WAYLAND_DISPLAY",
+                reason=_('GDK выбрал X11 при доступной Wayland-сессии или WAYLAND_DISPLAY'),
             )
         else:
-            info["label"] = "нативный X11 (Xorg)"
+            info["label"] = _('нативный X11 (Xorg)')
     elif "broadway" in lower:
         info.update(backend="broadway", label="GTK Broadway")
     else:
         info.update(backend="other", label=type_name)
     if info["gdk_backend_env"]:
         info["warning"] = (
-            f"Переменная GDK_BACKEND={info['gdk_backend_env']} задана извне; "
-            "приложение её не устанавливает."
+            _('Переменная GDK_BACKEND={} задана извне; приложение её не устанавливает.').format(info['gdk_backend_env'])
         )
     return info
 

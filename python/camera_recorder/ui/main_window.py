@@ -1,6 +1,7 @@
 """Главное окно Camera Recorder."""
 
 from __future__ import annotations
+from ..i18n import _, normalize_language, set_language
 
 import logging
 import threading
@@ -30,6 +31,7 @@ from ..video.preview import PreviewPipeline
 from ..video.profiles import (
     PROFILE_ORDER,
     PROFILES,
+    profile_title,
     ModePlan,
     ModeSelectionError,
     available_formats,
@@ -63,6 +65,7 @@ def _shorten_label(text: str, limit: int) -> str:
 class MainWindow(Gtk.ApplicationWindow):
     def __init__(self, application: Gtk.Application, config: Config, warning: str | None = None) -> None:
         super().__init__(application=application, title=APP_NAME)
+        set_language(config.language)
         self.config = config
         self.cameras: list[CameraDevice] = []
         self.camera: CameraDevice | None = None
@@ -134,16 +137,16 @@ class MainWindow(Gtk.ApplicationWindow):
         title.add_css_class("title")
         self.header.set_title_widget(title)
 
-        self.camera_dropdown = Gtk.DropDown(model=Gtk.StringList.new(["Поиск камер…"]))
-        self.camera_dropdown.set_tooltip_text("Выбор камеры")
+        self.camera_dropdown = Gtk.DropDown(model=Gtk.StringList.new([_('Поиск камер…')]))
+        self.camera_dropdown.set_tooltip_text(_('Выбор камеры'))
         self.camera_dropdown.connect("notify::selected", self._on_camera_selected)
         self.header.pack_start(self.camera_dropdown)
 
-        self.settings_button = icon_button("emblem-system-symbolic", "Настройки")
+        self.settings_button = icon_button("emblem-system-symbolic", _('Настройки'))
         self.settings_button.connect("clicked", lambda _button: self.open_settings())
         self.header.pack_end(self.settings_button)
 
-        self.minimal_button = icon_button("view-fullscreen-symbolic", "Минималистичный режим (F11)")
+        self.minimal_button = icon_button("view-fullscreen-symbolic", _('Минималистичный режим (F11)'))
         self.minimal_button.connect("clicked", lambda _button: self.set_minimal(True))
         self.header.pack_end(self.minimal_button)
 
@@ -211,7 +214,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self.mic_icon = Gtk.Image()
         self.mic_icon.set_pixel_size(20)
-        apply_mic_state(self.mic_icon, "off", "Микрофон отключён")
+        apply_mic_state(self.mic_icon, "off", _('Микрофон отключён'))
         self.bottom_bar.append(self.mic_icon)
 
         self.minimal_panel = MinimalPanel(self.toggle_recording, lambda: self.set_minimal(False))
@@ -269,7 +272,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def _on_cameras(self, cameras, error) -> None:
         self._discovering = False
         if error is not None:
-            self.show_message(f"Не удалось получить список камер: {error}", error=True)
+            self.show_message(_('Не удалось получить список камер: {}').format(error), error=True)
             return
         self._apply_cameras(cameras or [])
 
@@ -283,7 +286,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.plan = None
             self._rebuild_camera_dropdown([])
             self._sync_mode_controls(None)
-            self.show_message("Камеры не найдены. Подключите камеру.", error=False)
+            self.show_message(_('Камеры не найдены. Подключите камеру.'), error=False)
             self.record_button.set_sensitive(False)
             return
 
@@ -306,18 +309,18 @@ class MainWindow(Gtk.ApplicationWindow):
             log.info("выбрана камера %s (%s)", current.name, current.path)
             self._start_camera(current)
         elif signature(cameras) != old_signature:
-            self.show_message(f"Камера: {current.name}")
+            self.show_message(_('Камера: {}').format(current.name))
         self._discover_audio_async()
 
     def _rebuild_camera_dropdown(self, cameras: list[CameraDevice], current: CameraDevice | None = None) -> None:
         self._updating_camera = True
-        labels = [_shorten_label(item.label, 20) for item in cameras] or ["Камеры не найдены"]
+        labels = [_shorten_label(item.label, 20) for item in cameras] or [_('Камеры не найдены')]
         model = Gtk.StringList.new(labels)
         self.camera_dropdown.set_model(model)
         if current is not None:
-            self.camera_dropdown.set_tooltip_text(f"Выбор камеры: {current.label}")
+            self.camera_dropdown.set_tooltip_text(_('Выбор камеры: {}').format(current.label))
         else:
-            self.camera_dropdown.set_tooltip_text("Выбор камеры")
+            self.camera_dropdown.set_tooltip_text(_('Выбор камеры'))
         if current is not None:
             index = next((i for i, item in enumerate(cameras) if item.id == current.id), 0)
             self.camera_dropdown.set_selected(index)
@@ -339,7 +342,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if self.recording or self.recorder is not None:
             self.show_message(
-                "Во время записи камеру сменить нельзя — остановите запись.", error=True
+                _('Во время записи камеру сменить нельзя — остановите запись.'), error=True
             )
             self._rebuild_camera_dropdown(self.cameras, self.camera)
             return
@@ -361,8 +364,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 except ModeSelectionError as error:
                     plan, bitrate = build_plan(kind, modes)
                     warning = (
-                        f"Сохранённый режим камеры недоступен ({error}); "
-                        f"выбран совместимый {plan.label}"
+                        _('Сохранённый режим камеры недоступен ({}); выбран совместимый {}').format(error, plan.label)
                     )
                     return kind, plan, bitrate, False, warning
             plan, bitrate = build_plan(kind, modes)
@@ -372,7 +374,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _start_camera(self, camera: CameraDevice) -> None:
         if not camera.modes:
-            self.show_message(f"Камера {camera.name} не сообщила доступные режимы", error=True)
+            self.show_message(_('Камера {} не сообщила доступные режимы').format(camera.name), error=True)
             return
         if self._recording or self._busy:
             return
@@ -400,9 +402,9 @@ class MainWindow(Gtk.ApplicationWindow):
             else:
                 # Настройка сохраняется; эффект просто не применяется, пока
                 # компоненты недоступны.
-                self.show_message(f"Размытие недоступно: {message}", error=True)
+                self.show_message(_('Размытие недоступно: {}').format(message), error=True)
         self._busy = True
-        self._set_busy_ui(True, "Применение режима камеры…")
+        self._set_busy_ui(True, _('Применение режима камеры…'))
         self._launch_preview(camera, plan, bitrate, kind, manual, warning, generation, blur)
 
     def _current_blur(self):
@@ -411,7 +413,7 @@ class MainWindow(Gtk.ApplicationWindow):
         available, message = blur_available()
         if available:
             return BlurSettings(self.config.blur_strength, self.config.blur_quality, self.config.blur_softness)
-        self.show_message(f"Размытие недоступно: {message}", error=True)
+        self.show_message(_('Размытие недоступно: {}').format(message), error=True)
         return None
 
     def _launch_preview(
@@ -455,8 +457,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.record_button.set_sensitive(False)
                 self._sync_mode_controls(None)
                 self.show_message(
-                    f"Режим {plan.label} не применён: {error}. "
-                    "Выберите другой доступный режим.",
+                    _('Режим {} не применён: {}. Выберите другой доступный режим.').format(plan.label, error),
                     error=True,
                 )
                 if self.settings_window is not None:
@@ -492,7 +493,7 @@ class MainWindow(Gtk.ApplicationWindow):
             if warning:
                 self.show_message(warning, error=True)
             else:
-                self.show_message(f"{camera.name}: предпросмотр запущен")
+                self.show_message(_('{}: предпросмотр запущен').format(camera.name))
             self._save_config()
             if self.settings_window is not None:
                 self.settings_window.refresh()
@@ -507,11 +508,11 @@ class MainWindow(Gtk.ApplicationWindow):
     def apply_manual_choice(self, width: int, height: int, fps: int, format: str) -> bool:
         camera = self.camera
         if camera is None:
-            self.show_message("Сначала выберите камеру", error=True)
+            self.show_message(_('Сначала выберите камеру'), error=True)
             return False
         if self._recording or self._busy:
             self.show_message(
-                "Во время записи или переключения режим камеры изменить нельзя — остановите запись.",
+                _('Во время записи или переключения режим камеры изменить нельзя — остановите запись.'),
                 error=True,
             )
             self._sync_mode_controls(self.plan)
@@ -524,7 +525,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return False
         kind = normalize_profile(self.config.profile)
         bitrate = max(100, min(20000, int(self.config.bitrate_kbps)))
-        self._apply_plan(plan, bitrate, True, kind, f"Режим: {plan.label}")
+        self._apply_plan(plan, bitrate, True, kind, _('Режим: {}').format(plan.label))
         return True
 
     def _apply_plan(self, plan: ModePlan, bitrate: int, manual: bool, kind: str, message: str) -> None:
@@ -533,7 +534,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if self._recording or self._busy:
             self.show_message(
-                "Во время записи режим камеры изменить нельзя — остановите запись.",
+                _('Во время записи режим камеры изменить нельзя — остановите запись.'),
                 error=True,
             )
             self._sync_mode_controls(self.plan)
@@ -542,7 +543,7 @@ class MainWindow(Gtk.ApplicationWindow):
         generation = self._camera_generation
         self._stop_preview()
         self._busy = True
-        self._set_busy_ui(True, "Переключение режима…")
+        self._set_busy_ui(True, _('Переключение режима…'))
         self._launch_preview(
             camera, plan, bitrate, kind, manual, None, generation, self._current_blur()
         )
@@ -590,7 +591,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.encoders = result or []
             good = [item for item in self.encoders if item.available and item.verified]
             if not good:
-                self.show_message("Нет работоспособных кодировщиков H.264/H.265", error=True)
+                self.show_message(_('Нет работоспособных кодировщиков H.264/H.265'), error=True)
                 self.record_button.set_sensitive(False)
             if self.settings_window is not None:
                 self.settings_window.refresh()
@@ -631,7 +632,7 @@ class MainWindow(Gtk.ApplicationWindow):
             if selected is not None:
                 return selected
             if notify:
-                self.show_message("Выбранный микрофон не найден, используется другой", error=True)
+                self.show_message(_('Выбранный микрофон не найден, используется другой'), error=True)
         if self.camera is not None:
             linked = next((item for item in self.audio_devices if item.linked_camera == self.camera.id), None)
             if linked is not None:
@@ -653,10 +654,10 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _start_recording(self) -> None:
         if self.preview is None or self.camera is None or self.plan is None:
-            self.show_message("Сначала выберите камеру", error=True)
+            self.show_message(_('Сначала выберите камеру'), error=True)
             return
         self._busy = True
-        self._set_busy_ui(True, "Подготовка записи…")
+        self._set_busy_ui(True, _('Подготовка записи…'))
         camera = self.camera
         plan = self.plan
         encoder_pref = self.config.encoder
@@ -699,7 +700,7 @@ class MainWindow(Gtk.ApplicationWindow):
             )
             if not resolution.ok:
                 raise RecordingPipelineError(
-                    resolution.reason or "Нет совместимой комбинации контейнера и кодеков GStreamer"
+                    resolution.reason or _('Нет совместимой комбинации контейнера и кодеков GStreamer')
                 )
             if resolution.warning:
                 warnings.append(resolution.warning)
@@ -712,7 +713,7 @@ class MainWindow(Gtk.ApplicationWindow):
             if audio_device is not None:
                 ok, message = probe_audio(audio_device)
                 if not ok:
-                    warnings.append(f"Микрофон недоступен ({message}); запись без звука")
+                    warnings.append(_('Микрофон недоступен ({}); запись без звука').format(message))
                     audio_error = message
                     audio_device = None
             options = SessionOptions(
@@ -746,7 +747,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self._busy = False
             if error is not None:
                 self._set_busy_ui(False)
-                self.show_message(f"Запись не началась: {error}", error=True)
+                self.show_message(_('Запись не началась: {}').format(error), error=True)
                 if self.camera is not None:
                     self._start_camera(self.camera)
                 return
@@ -763,11 +764,11 @@ class MainWindow(Gtk.ApplicationWindow):
             self._update_recording_ui(True)
             self._update_recording_info(0.0)
             if warning is None and session.audio_error:
-                warning = f"Звук недоступен ({session.audio_error}); запись без звука"
+                warning = _('Звук недоступен ({}); запись без звука').format(session.audio_error)
             if warning:
                 self.show_message(warning, error=True)
             else:
-                self.show_message(f"Запись: {session.output_path.name}")
+                self.show_message(_('Запись: {}').format(session.output_path.name))
             if self.settings_window is not None:
                 self.settings_window.refresh()
 
@@ -780,7 +781,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 after()
             return
         self._busy = True
-        self._set_busy_ui(True, "Остановка записи…")
+        self._set_busy_ui(True, _('Остановка записи…'))
 
         def work():
             return recorder.stop()
@@ -797,9 +798,9 @@ class MainWindow(Gtk.ApplicationWindow):
             if not quit_after:
                 self._refresh_audio_monitor()
             if error is not None:
-                self.show_message(f"Ошибка остановки записи: {error}", error=True)
+                self.show_message(_('Ошибка остановки записи: {}').format(error), error=True)
             elif result is not None:
-                self.show_message(f"Сохранено: {result}")
+                self.show_message(_('Сохранено: {}').format(result))
                 log.info("пользователю доступен файл: %s", result)
             if self.settings_window is not None:
                 self.settings_window.refresh()
@@ -819,12 +820,12 @@ class MainWindow(Gtk.ApplicationWindow):
         if recording:
             self.record_button.add_css_class("recording")
             self.record_button.set_label("■")
-            self.record_button.set_tooltip_text("Остановить запись")
+            self.record_button.set_tooltip_text(_('Остановить запись'))
             self._update_recording_info(self.recorder.elapsed if self.recorder else 0.0)
         else:
             self.record_button.remove_css_class("recording")
             self.record_button.set_label("●")
-            self.record_button.set_tooltip_text("Начать запись")
+            self.record_button.set_tooltip_text(_('Начать запись'))
             self._update_idle_info()
         self._update_audio_indicator()
 
@@ -857,7 +858,7 @@ class MainWindow(Gtk.ApplicationWindow):
             "hevc": "H.265 (HEVC)",
             "vp9": "VP9",
             "av1": "AV1",
-            "auto": "авто",
+            "auto": _('авто'),
         }.get(str(codec or "").lower(), str(codec or "—"))
 
     def _resolved_codec_for_info(self) -> str:
@@ -1092,15 +1093,15 @@ class MainWindow(Gtk.ApplicationWindow):
                 if current_elapsed > 0.4 and size > 0
                 else 0.0
             )
-            size_text = human_bytes(size) if size > 0 else "0 Б"
+            size_text = human_bytes(size) if size > 0 else _('0 Б')
             time_text = format_duration(current_elapsed)
-            bitrate_text = f"{actual_kbps:.0f} Кбит/с" if actual_kbps > 0 else "—"
+            bitrate_text = _('{:.0f} Кбит/с').format(actual_kbps) if actual_kbps > 0 else "—"
             if meta.get("audio"):
-                audio_text = f"вкл ({str(meta.get('audio_codec') or self.config.audio_codec).upper()})"
+                audio_text = _('вкл ({})').format(str(meta.get('audio_codec') or self.config.audio_codec).upper())
             elif meta.get("audio_error"):
-                audio_text = f"ошибка: {meta.get('audio_error')}"
+                audio_text = _('ошибка: {}').format(meta.get('audio_error'))
             else:
-                audio_text = "выкл"
+                audio_text = _('выкл')
         else:
             spec = encoders.container_spec(self.config.container)
             codec = self._codec_label(self._resolved_codec_for_info())
@@ -1111,23 +1112,23 @@ class MainWindow(Gtk.ApplicationWindow):
             bitrate_text = "—"
             if self.config.audio_enabled:
                 if self._audio_discovered and not self.audio_devices:
-                    audio_text = f"ошибка: {self._audio_discovery_error or 'микрофон не найден'}"
+                    audio_text = f"ошибка: {self._audio_discovery_error or _('микрофон не найден')}"
                 else:
-                    audio_text = f"вкл ({str(self.config.audio_codec).upper()})"
+                    audio_text = _('вкл ({})').format(str(self.config.audio_codec).upper())
             else:
-                audio_text = "выкл"
+                audio_text = _('выкл')
         state = self._adaptive_state
         lines = []
         if state in ("large", "medium", "compact"):
-            lines.append(f"Камера: {camera_name}")
-        lines.append(f"Поток: {stream}")
+            lines.append(_('Камера: {}').format(camera_name))
+        lines.append(_('Поток: {}').format(stream))
         if state in ("large", "medium"):
             lines.append(f"Caps: {caps}")
         lines.extend(
             [
-                f"Кодек: {codec} · {container} (.{extension})",
-                f"Файл: {size_text} · Время: {time_text} · Битрейт: {bitrate_text}",
-                f"Звук: {audio_text}",
+                _('Кодек: {} · {} (.{})').format(codec, container, extension),
+                _('Файл: {} · Время: {} · Битрейт: {}').format(size_text, time_text, bitrate_text),
+                _('Звук: {}').format(audio_text),
             ]
         )
         return "\n".join(lines)
@@ -1164,7 +1165,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.config.save()
         except OSError as error:
             log.error("не удалось сохранить настройки: %s", error)
-            self.show_message(f"Не удалось сохранить настройки: {error}", error=True)
+            self.show_message(_('Не удалось сохранить настройки: {}').format(error), error=True)
         if not self._recording and hasattr(self, "recording_info_label"):
             self._update_idle_info()
             self._update_audio_indicator()
@@ -1213,7 +1214,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if error is not None:
             log.warning("не удалось прочитать управление фокусом: %s", error)
             camera.focus = FocusCapabilities(error=str(error))
-            self.show_message(f"Фокус: {error}", error=True)
+            self.show_message(_('Фокус: {}').format(error), error=True)
             self._refresh_settings()
             return
         camera.focus = capabilities
@@ -1228,7 +1229,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if error is not None:
             log.warning("фокус не применён: %s", error)
-            self.show_message(f"Фокус: {error}", error=True)
+            self.show_message(_('Фокус: {}').format(error), error=True)
         elif capabilities is not None:
             camera.focus = capabilities
         self._refresh_settings()
@@ -1249,7 +1250,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.focus_worker is not worker or self.camera is not camera:
             return
         if error is not None:
-            self.show_message(f"Не удалось изменить автофокус: {error}", error=True)
+            self.show_message(_('Не удалось изменить автофокус: {}').format(error), error=True)
             self._refresh_settings()
             return
         if capabilities is not None:
@@ -1315,7 +1316,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._focus_pending = False
         if error is not None:
             self._focus_user_value = None
-            self.show_message(f"Не удалось изменить фокус: {error}", error=True)
+            self.show_message(_('Не удалось изменить фокус: {}').format(error), error=True)
             self._refresh_settings()
             return
         if capabilities is not None:
@@ -1323,11 +1324,11 @@ class MainWindow(Gtk.ApplicationWindow):
         actual = camera.focus.absolute_value
         if actual is None:
             self.show_message(
-                "Фокус: камера не сообщила установленное значение", error=True
+                _('Фокус: камера не сообщила установленное значение'), error=True
             )
         elif requested is not None and int(actual) != int(requested):
             self.show_message(
-                f"Фокус: камера установила {actual} вместо {requested}", error=True
+                _('Фокус: камера установила {} вместо {}').format(actual, requested), error=True
             )
         self._focus_user_value = None
         self.config.focus[camera.id] = StoredFocus(auto=False, absolute=actual)
@@ -1338,7 +1339,7 @@ class MainWindow(Gtk.ApplicationWindow):
         key = normalize_profile(key)
         if self._recording or self._busy:
             self.show_message(
-                "Во время записи профиль изменить нельзя — остановите запись.", error=True
+                _('Во время записи профиль изменить нельзя — остановите запись.'), error=True
             )
             self._sync_mode_controls(self.plan)
             self._refresh_settings()
@@ -1350,7 +1351,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.show_message(str(error), error=True)
                 self._sync_mode_controls(self.plan)
                 return
-            self._apply_plan(plan, bitrate, False, key, f"Профиль: {PROFILES[key].title}")
+            self._apply_plan(plan, bitrate, False, key, _('Профиль: {}').format(profile_title(key)))
             return
         self.config.defaults_for_profile(key)
         self._save_config()
@@ -1360,7 +1361,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def _reject_setting_during_recording(self, label: str) -> bool:
         if self._recording or self._busy:
             self.show_message(
-                f"Во время записи нельзя изменить {label} — остановите запись.", error=True
+                _('Во время записи нельзя изменить {} — остановите запись.').format(label), error=True
             )
             self._refresh_settings()
             return True
@@ -1376,7 +1377,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 stored.manual = True
 
     def set_bitrate_kbps(self, value: int) -> None:
-        if self._reject_setting_during_recording("видеобитрейт"):
+        if self._reject_setting_during_recording(_('видеобитрейт')):
             return
         self.config.bitrate_kbps = max(100, min(20000, int(value)))
         self._mark_profile_modified()
@@ -1412,11 +1413,11 @@ class MainWindow(Gtk.ApplicationWindow):
             self.config.audio_codec = available[0]
             if notify:
                 self.show_message(
-                    f"Для контейнера {encoders.container_spec(container).title} выбран аудиокодек {available[0].upper()}"
+                    _('Для контейнера {} выбран аудиокодек {}').format(encoders.container_spec(container).title, available[0].upper())
                 )
             return True
         self.show_message(
-            result.reason or f"Нет доступного аудиокодека для {encoders.container_spec(container).title}",
+            result.reason or _('Нет доступного аудиокодека для {}').format(encoders.container_spec(container).title),
             error=True,
         )
         return False
@@ -1450,7 +1451,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if not result.ok:
             if notify:
                 self.show_message(
-                    result.reason or "Нет доступной комбинации контейнера и кодеков GStreamer",
+                    result.reason or _('Нет доступной комбинации контейнера и кодеков GStreamer'),
                     error=True,
                 )
             return False
@@ -1474,7 +1475,7 @@ class MainWindow(Gtk.ApplicationWindow):
         return True
 
     def set_video_codec(self, codec: str) -> None:
-        if self._reject_setting_during_recording("видеокодек"):
+        if self._reject_setting_during_recording(_('видеокодек')):
             return
         if codec not in ("auto", "h264", "hevc", "vp9", "av1"):
             return
@@ -1486,7 +1487,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     self.config.container, "auto", profile=self._compat_profile(), encoder="auto"
                 )
                 self.show_message(
-                    result.reason or "Нет доступного видеокодека GStreamer", error=True
+                    result.reason or _('Нет доступного видеокодека GStreamer'), error=True
                 )
                 self._refresh_settings()
                 return
@@ -1495,7 +1496,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     self.config.container = containers[0]
                 else:
                     self.show_message(
-                        "Выберите совместимый контейнер для автоматического кодека: "
+                        _('Выберите совместимый контейнер для автоматического кодека: ')
                         + ", ".join(encoders.container_spec(key).title for key in containers),
                         error=True,
                     )
@@ -1509,7 +1510,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     self.config.container, codec, profile=self._compat_profile(), encoder="auto"
                 )
                 self.show_message(
-                    result.reason or f"Видеокодек {label} недоступен в GStreamer", error=True
+                    result.reason or _('Видеокодек {} недоступен в GStreamer').format(label), error=True
                 )
                 self._refresh_settings()
                 return
@@ -1519,15 +1520,12 @@ class MainWindow(Gtk.ApplicationWindow):
                     self.config.container = containers[0]
                     self.config.video_codec = codec
                     self.show_message(
-                        f"Контейнер {encoders.container_spec(previous).title} несовместим с {label}; "
-                        f"выбран {encoders.container_spec(containers[0]).title}"
+                        _('Контейнер {} несовместим с {}; выбран {}').format(encoders.container_spec(previous).title, label, encoders.container_spec(containers[0]).title)
                     )
                 else:
                     options = ", ".join(encoders.container_spec(key).title for key in containers)
                     self.show_message(
-                        f"Видеокодек {label} несовместим с контейнером "
-                        f"{encoders.container_spec(self.config.container).title}. "
-                        f"Доступные контейнеры: {options}",
+                        _('Видеокодек {} несовместим с контейнером {}. Доступные контейнеры: {}').format(label, encoders.container_spec(self.config.container).title, options),
                         error=True,
                     )
                     self._refresh_settings()
@@ -1539,7 +1537,7 @@ class MainWindow(Gtk.ApplicationWindow):
             ):
                 self.config.encoder = "auto"
                 self.show_message(
-                    f"Кодировщик несовместим с {label}; выбран автоматический выбор", error=True
+                    _('Кодировщик несовместим с {}; выбран автоматический выбор').format(label), error=True
                 )
         if not self._adjust_audio_codec(notify=False):
             self._refresh_settings()
@@ -1548,7 +1546,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._refresh_settings()
 
     def set_container(self, container: str) -> None:
-        if self._reject_setting_during_recording("контейнер"):
+        if self._reject_setting_during_recording(_('контейнер')):
             return
         if container not in encoders.CONTAINERS:
             return
@@ -1562,14 +1560,14 @@ class MainWindow(Gtk.ApplicationWindow):
             )
             self.show_message(
                 result.reason
-                or f"Контейнер {encoders.container_spec(container).title} несовместим с выбранным кодеком",
+                or _('Контейнер {} несовместим с выбранным кодеком').format(encoders.container_spec(container).title),
                 error=True,
             )
             self._refresh_settings()
             return
         if not compatibility.available_audio_codecs(container):
             self.show_message(
-                f"Нет доступного аудиокодека для контейнера {encoders.container_spec(container).title}",
+                _('Нет доступного аудиокодека для контейнера {}').format(encoders.container_spec(container).title),
                 error=True,
             )
             self._refresh_settings()
@@ -1585,7 +1583,7 @@ class MainWindow(Gtk.ApplicationWindow):
             if not result.ok:
                 self.config.encoder = "auto"
                 self.show_message(
-                    "Выбранный кодировщик несовместим с новым контейнером; выбран автоматический выбор",
+                    _('Выбранный кодировщик несовместим с новым контейнером; выбран автоматический выбор'),
                     error=True,
                 )
         self._adjust_audio_codec(notify=True)
@@ -1593,13 +1591,13 @@ class MainWindow(Gtk.ApplicationWindow):
         self._refresh_settings()
 
     def set_audio_codec(self, codec: str) -> None:
-        if self._reject_setting_during_recording("аудиокодек"):
+        if self._reject_setting_during_recording(_('аудиокодек')):
             return
         if codec not in ("aac", "opus"):
             return
         result = compatibility.resolve_audio(self.config.container, codec)
         if not result.ok or not result.audio_codec:
-            self.show_message(result.reason or "Аудиокодек недоступен", error=True)
+            self.show_message(result.reason or _('Аудиокодек недоступен'), error=True)
             self._refresh_settings()
             return
         self.config.audio_codec = result.audio_codec
@@ -1609,14 +1607,14 @@ class MainWindow(Gtk.ApplicationWindow):
         self._refresh_settings()
 
     def set_audio_bitrate_kbps(self, value: int) -> None:
-        if self._reject_setting_during_recording("аудиобитрейт"):
+        if self._reject_setting_during_recording(_('аудиобитрейт')):
             return
         self.config.audio_bitrate_kbps = max(32, min(512, int(value)))
         self._save_config()
         self._refresh_settings()
 
     def set_encoder(self, factory: str) -> None:
-        if self._reject_setting_during_recording("кодировщик"):
+        if self._reject_setting_during_recording(_('кодировщик')):
             return
         result = compatibility.check_compatibility(
             self.config.container,
@@ -1625,15 +1623,24 @@ class MainWindow(Gtk.ApplicationWindow):
             encoder=factory,
         )
         if factory != "auto" and not result.ok:
-            self.show_message(result.reason or "Кодировщик несовместим с выбранной комбинацией", error=True)
+            self.show_message(result.reason or _('Кодировщик несовместим с выбранной комбинацией'), error=True)
             self._refresh_settings()
             return
         self.config.encoder = factory
         self._save_config()
         self._refresh_settings()
 
+    def set_language_setting(self, value: str) -> None:
+        key = normalize_language(value)
+        if self.config.language == key:
+            return
+        self.config.language = key
+        self._save_config()
+        self.show_message(_('Язык интерфейса будет применён после перезапуска приложения.'))
+        self._refresh_settings()
+
     def set_audio_enabled(self, enabled: bool) -> None:
-        if self._reject_setting_during_recording("запись звука"):
+        if self._reject_setting_during_recording(_('запись звука')):
             self._refresh_settings()
             return
         self.config.audio_enabled = enabled
@@ -1641,7 +1648,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._refresh_audio_monitor()
 
     def set_audio_device(self, device_id: str | None) -> None:
-        if self._reject_setting_during_recording("микрофон"):
+        if self._reject_setting_during_recording(_('микрофон')):
             self._refresh_settings()
             return
         self.config.audio_device = device_id
@@ -1658,7 +1665,7 @@ class MainWindow(Gtk.ApplicationWindow):
             available, message = blur_available()
             self._blur_cache = (available, message)
             if not available:
-                self.show_message(f"Размытие недоступно: {message}", error=True)
+                self.show_message(_('Размытие недоступно: {}').format(message), error=True)
                 return False
         else:
             self._blur_cache = None
@@ -1704,9 +1711,9 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._blur_error_reported:
             return
         self._blur_error_reported = True
-        self._blur_cache = (False, f"обработка размытия остановлена: {message}")
+        self._blur_cache = (False, _('обработка размытия остановлена: {}').format(message))
         log.error("размытие остановлено: %s", message)
-        self.show_message(f"Размытие остановлено: {message}", error=True)
+        self.show_message(_('Размытие остановлено: {}').format(message), error=True)
         self._refresh_settings()
 
     def _restart_preview(self) -> None:
