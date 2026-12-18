@@ -16,7 +16,8 @@ from gi.repository import Gdk, GLib, Gst, Gtk  # noqa: E402
 from .. import APP_NAME
 from ..audio.discovery import discover_audio, probe_audio
 from ..audio.devices import AudioDevice
-from ..audio.recording import db_to_amplitude
+from ..audio.monitor import AudioLevelMonitor
+from ..audio.recording import db_to_amplitude, peaks_to_amplitude
 from ..camera.device import CameraDevice
 from ..camera.discovery import discover_cameras, signature
 from ..camera.focus_worker import FocusWorker
@@ -24,7 +25,7 @@ from ..camera.v4l2 import FocusCapabilities
 from ..config import Config, StoredFocus, StoredProfile
 from ..effects.background_blur import BlurSettings, blur_available
 from ..utils.paths import human_bytes
-from ..video import encoders
+from ..video import compatibility, encoders
 from ..video.preview import PreviewPipeline
 from ..video.profiles import (
     PROFILE_ORDER,
@@ -85,10 +86,16 @@ class MainWindow(Gtk.ApplicationWindow):
         self._status_token = 0
         self._level_smoothed = 0.0
         self._last_peak_db = -60.0
+        self._level_updated_at = 0.0
         self._mic_activity = False
         self._mic_active_until = 0.0
         self._audio_discovered = False
+        self._discovering_audio = False
         self._audio_discovery_error: str | None = None
+        self._audio_monitor: AudioLevelMonitor | None = None
+        self._audio_monitor_generation = 0
+        self._audio_monitor_target: tuple[str, int] | None = None
+        self._audio_monitor_error: str | None = None
         self._monitor = None
         self._monitor_snapshot = frozenset()
         self._pending_manual_percent: float | None = None
@@ -233,6 +240,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def _start_initial_tasks(self, warning: str | None):
         if warning:
             self.show_message(warning, error=True)
+        self._reconcile_media_selection(notify=True)
         if self.config.minimal_mode:
             self.set_minimal(True)
         self._discover_cameras_async()
@@ -374,6 +382,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._stop_preview()
         self.camera = camera
         self.config.camera = camera.id
+        self._refresh_audio_monitor()
         try:
             kind, plan, bitrate, manual, warning = self._saved_plan_for_camera(camera)
         except (ModeSelectionError, ValueError) as error:
@@ -589,12 +598,16 @@ class MainWindow(Gtk.ApplicationWindow):
         self._run_async(work, done)
 
     def _discover_audio_async(self) -> None:
+        if self._discovering_audio:
+            return
+        self._discovering_audio = True
         cameras = list(self.cameras)
 
         def work():
             return discover_audio(cameras)
 
         def done(result, error):
+            self._discovering_audio = False
             self._audio_discovered = True
             if error is not None:
                 log.warning("обнаружение аудио не удалось: %s", error)
@@ -603,20 +616,22 @@ class MainWindow(Gtk.ApplicationWindow):
             else:
                 self._audio_discovery_error = None
                 self.audio_devices = result or []
+            self._refresh_audio_monitor()
             self._update_audio_indicator()
             if self.settings_window is not None:
                 self.settings_window.refresh()
 
         self._run_async(work, done)
 
-    def _selected_audio(self) -> AudioDevice | None:
+    def _selected_audio(self, notify: bool = True) -> AudioDevice | None:
         if not self.config.audio_enabled or not self.audio_devices:
             return None
         if self.config.audio_device:
             selected = next((item for item in self.audio_devices if item.id == self.config.audio_device), None)
             if selected is not None:
                 return selected
-            self.show_message("Выбранный микрофон не найден, используется другой", error=True)
+            if notify:
+                self.show_message("Выбранный микрофон не найден, используется другой", error=True)
         if self.camera is not None:
             linked = next((item for item in self.audio_devices if item.linked_camera == self.camera.id), None)
             if linked is not None:
@@ -665,36 +680,41 @@ class MainWindow(Gtk.ApplicationWindow):
         self._stop_preview()
         self.picture.set_paintable(None)
 
+        old_monitor = self._take_audio_monitor()
+
         def work():
             warnings: list[str] = []
-            codec = encoders.resolve_codec(requested_codec, profile_kind)
-            info = encoders.select_codec(codec, encoder_pref)
-            container = encoders.compatible_container(info.codec, requested_container)
-            if container.key != requested_container:
-                warnings.append(
-                    f"Контейнер {requested_container} несовместим с {info.codec}; использован {container.title}"
+            if old_monitor is not None:
+                try:
+                    old_monitor.stop()
+                except Exception:  # noqa: BLE001
+                    log.debug("не удалось остановить монитор уровня", exc_info=True)
+            audio_requested = audio is not None
+            resolution = compatibility.resolve_compatibility(
+                requested_container,
+                requested_codec,
+                requested_audio_codec if audio_requested else None,
+                profile=profile_kind,
+                encoder=encoder_pref,
+            )
+            if not resolution.ok:
+                raise RecordingPipelineError(
+                    resolution.reason or "Нет совместимой комбинации контейнера и кодеков GStreamer"
                 )
+            if resolution.warning:
+                warnings.append(resolution.warning)
+            codec = resolution.video_codec
+            info = encoders.select_codec(codec, encoder_pref)
+            container = encoders.container_spec(resolution.container)
             audio_device = audio
-            audio_codec = requested_audio_codec
+            audio_codec = resolution.audio_codec or requested_audio_codec
             audio_error = None
             if audio_device is not None:
-                try:
-                    chosen_audio = encoders.audio_codec_for_container(container.key, requested_audio_codec)
-                    if chosen_audio != requested_audio_codec:
-                        warnings.append(
-                            f"Аудиокодек {requested_audio_codec} несовместим с {container.title}; использован {chosen_audio}"
-                        )
-                    audio_codec = chosen_audio
-                except Exception as error:  # noqa: BLE001
-                    warnings.append(f"Аудиокодек недоступен ({error}); запись без звука")
-                    audio_error = str(error)
+                ok, message = probe_audio(audio_device)
+                if not ok:
+                    warnings.append(f"Микрофон недоступен ({message}); запись без звука")
+                    audio_error = message
                     audio_device = None
-                if audio_device is not None:
-                    ok, message = probe_audio(audio_device)
-                    if not ok:
-                        warnings.append(f"Микрофон недоступен ({message}); запись без звука")
-                        audio_error = message
-                        audio_device = None
             options = SessionOptions(
                 encoder=info,
                 bitrate_kbps=bitrate,
@@ -772,10 +792,10 @@ class MainWindow(Gtk.ApplicationWindow):
             self._busy = False
             self._set_busy_ui(False)
             self._update_recording_ui(False)
-            self._level_smoothed = 0.0
-            self._mic_activity = False
-            self._mic_active_until = 0.0
+            self._reset_audio_level(update=False)
             self._update_audio_indicator()
+            if not quit_after:
+                self._refresh_audio_monitor()
             if error is not None:
                 self.show_message(f"Ошибка остановки записи: {error}", error=True)
             elif result is not None:
@@ -825,6 +845,7 @@ class MainWindow(Gtk.ApplicationWindow):
             elapsed = self.recorder.elapsed
             self.minimal_panel.set_recording(True, elapsed)
             self._update_recording_info(elapsed)
+        self._expire_audio_level()
         self._update_audio_indicator()
         self._update_info_label()
         return True
@@ -863,24 +884,166 @@ class MainWindow(Gtk.ApplicationWindow):
             audio_discovered=self._audio_discovered,
             audio_devices=self.audio_devices,
             audio_discovery_error=self._audio_discovery_error,
+            monitor_error=self._audio_monitor_error,
             activity=self._mic_activity,
         )
         apply_mic_state(self.mic_icon, state, tooltip)
         self.minimal_panel.set_audio_state(state, tooltip)
         self._update_info_label()
 
+    def _reset_audio_level(self, update: bool = True) -> None:
+        self._level_smoothed = 0.0
+        self._last_peak_db = -60.0
+        self._level_updated_at = 0.0
+        self._mic_activity = False
+        self._mic_active_until = 0.0
+        if update and self.settings_window is not None:
+            self.settings_window.update_level(0.0, -60.0)
+
+    def _expire_audio_level(self) -> None:
+        now = time.monotonic()
+        if self._level_updated_at and now - self._level_updated_at > 0.8:
+            self._reset_audio_level(update=False)
+            if self.settings_window is not None:
+                self.settings_window.update_level(0.0, -60.0)
+        active = bool(
+            self.config.audio_enabled
+            and self._mic_active_until > now
+            and (self._recording or self._audio_monitor is not None)
+        )
+        self._mic_activity = active
+
+    def _take_audio_monitor(self):
+        self._audio_monitor_generation += 1
+        monitor = self._audio_monitor
+        self._audio_monitor = None
+        self._audio_monitor_target = None
+        self._audio_monitor_error = None
+        return monitor
+
+    def _refresh_audio_monitor(self) -> None:
+        if self._closing or self._recording:
+            return
+        want = bool(
+            self.config.audio_enabled
+            and not self._recording
+            and self._audio_discovered
+            and self.audio_devices
+        )
+        device = self._selected_audio(notify=False) if want else None
+        if device is None:
+            old = self._take_audio_monitor()
+            if old is not None:
+                self._run_async(old.stop, lambda *_args: None)
+            self._reset_audio_level(update=True)
+            self._update_audio_indicator()
+            return
+        target = (device.id, int(self.config.mic_gain))
+        current = self._audio_monitor
+        if (
+            current is not None
+            and self._audio_monitor_target is not None
+            and self._audio_monitor_target[0] == target[0]
+            and current.active
+            and self._audio_monitor_error is None
+        ):
+            if self._audio_monitor_target[1] != target[1]:
+                current.set_gain(target[1])
+                self._audio_monitor_target = target
+            return
+        old = self._take_audio_monitor()
+        generation = self._audio_monitor_generation
+        self._audio_monitor_target = target
+        self._audio_monitor_error = None
+        self._reset_audio_level(update=False)
+        gain = target[1]
+
+        def on_level(peaks, rms, gen=generation):
+            if gen == self._audio_monitor_generation:
+                GLib.idle_add(self._on_monitor_level, gen, peaks, rms)
+
+        def on_error(message, gen=generation):
+            GLib.idle_add(self._on_audio_monitor_error, gen, message)
+
+        def work():
+            if old is not None:
+                try:
+                    old.stop()
+                except Exception:  # noqa: BLE001
+                    log.debug("ошибка остановки монитора уровня", exc_info=True)
+            monitor = AudioLevelMonitor(
+                device, gain, on_level=on_level, on_error=on_error
+            )
+            monitor.start()
+            return monitor
+
+        def done(result, error):
+            if generation != self._audio_monitor_generation or error is not None:
+                if result is not None:
+                    try:
+                        result.stop()
+                    except Exception:  # noqa: BLE001
+                        pass
+                if error is not None and generation == self._audio_monitor_generation:
+                    self._audio_monitor_error = str(error)
+                    self._reset_audio_level(update=True)
+                    self._update_audio_indicator()
+                    log.warning("монитор уровня недоступен: %s", error)
+                return
+            self._audio_monitor = result
+            self._audio_monitor_error = None
+            self._update_audio_indicator()
+
+        self._run_async(work, done)
+
+    def _on_monitor_level(self, generation: int, peaks, rms) -> bool:
+        if generation != self._audio_monitor_generation or self._recording:
+            return False
+        return self._update_level(peaks, rms)
+
+    def _on_audio_monitor_error(self, generation: int, message: str) -> bool:
+        if generation != self._audio_monitor_generation or self._recording:
+            return False
+        self._audio_monitor_error = message
+        self._reset_audio_level(update=True)
+        self._update_audio_indicator()
+        log.warning("ошибка монитора уровня: %s", message)
+        return False
+
     def _on_level(self, peaks: list[float]) -> None:
         GLib.idle_add(self._update_level, peaks)
 
-    def _update_level(self, peaks: list[float]) -> bool:
-        peak_db = max(peaks) if peaks else -60.0
+    @staticmethod
+    def _finite_levels(values) -> list[float]:
+        result: list[float] = []
+        if isinstance(values, (int, float)):
+            values = [values]
+        for value in values or ():
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                continue
+            if number == number and abs(number) != float("inf"):
+                result.append(number)
+        return result
+
+    def _update_level(self, peaks: list[float], rms=None) -> bool:
+        peak_values = self._finite_levels(peaks)
+        peak_db = max(peak_values) if peak_values else -60.0
+        source_values = self._finite_levels(rms) if rms else peak_values
+        amplitude = peaks_to_amplitude(source_values)
         self._last_peak_db = peak_db
-        amplitude = db_to_amplitude(peak_db)
+        self._level_updated_at = time.monotonic()
         self._level_smoothed = 0.65 * self._level_smoothed + 0.35 * amplitude
-        now = time.monotonic()
-        if self._recording and amplitude >= 0.03:
+        now = self._level_updated_at
+        active_source = bool(self._recording or self._audio_monitor is not None)
+        if self.config.audio_enabled and active_source and amplitude >= 0.02:
             self._mic_active_until = now + 0.35
-        self._mic_activity = bool(self._recording and now <= self._mic_active_until)
+        self._mic_activity = bool(
+            self.config.audio_enabled
+            and active_source
+            and now <= self._mic_active_until
+        )
         if self.settings_window is not None:
             self.settings_window.update_level(self._level_smoothed, peak_db)
         self._update_audio_indicator()
@@ -986,6 +1149,7 @@ class MainWindow(Gtk.ApplicationWindow):
         # Состояние зависимостей могло измениться после запуска (например,
         # появился каталог vendor или модель): не показываем устаревший кэш.
         self._blur_cache = None
+        self._reconcile_media_selection(notify=False)
         if self.settings_window is None:
             self.settings_window = SettingsWindow(self)
             self.settings_window.connect("destroy", self._on_settings_destroyed)
@@ -1221,12 +1385,165 @@ class MainWindow(Gtk.ApplicationWindow):
         self._sync_mode_controls(self.plan, getattr(self.preview, "actual_mode", None))
         self._refresh_settings()
 
+    def _compat_profile(self) -> str:
+        return normalize_profile(self.config.profile)
+
+    def _available_containers_for(self, codec: str) -> tuple[str, ...]:
+        containers = compatibility.available_containers(
+            codec, profile=self._compat_profile(), encoder=self.config.encoder
+        )
+        if not containers and self.config.encoder != "auto":
+            containers = compatibility.available_containers(
+                codec, profile=self._compat_profile(), encoder="auto"
+            )
+        return containers
+
+    def _adjust_audio_codec(self, notify: bool = True) -> bool:
+        container = self.config.container
+        result = compatibility.resolve_audio(container, self.config.audio_codec)
+        if result.ok and result.audio_codec:
+            if result.audio_codec != self.config.audio_codec:
+                self.config.audio_codec = result.audio_codec
+                if notify and result.warning:
+                    self.show_message(result.warning)
+            return True
+        available = compatibility.available_audio_codecs(container)
+        if len(available) == 1:
+            self.config.audio_codec = available[0]
+            if notify:
+                self.show_message(
+                    f"Для контейнера {encoders.container_spec(container).title} выбран аудиокодек {available[0].upper()}"
+                )
+            return True
+        self.show_message(
+            result.reason or f"Нет доступного аудиокодека для {encoders.container_spec(container).title}",
+            error=True,
+        )
+        return False
+
+    def _reconcile_media_selection(self, notify: bool = True) -> bool:
+        """Приводит сохранённую комбинацию контейнера и кодеков к допустимой."""
+        profile = self._compat_profile()
+        result = compatibility.resolve_compatibility(
+            self.config.container,
+            self.config.video_codec,
+            self.config.audio_codec,
+            profile=profile,
+            encoder=self.config.encoder,
+        )
+        if not result.ok:
+            result = compatibility.resolve_compatibility(
+                self.config.container,
+                self.config.video_codec,
+                self.config.audio_codec,
+                profile=profile,
+                encoder="auto",
+            )
+            if result.ok:
+                self.config.encoder = "auto"
+        if not result.ok:
+            result = compatibility.resolve_compatibility(
+                "auto", "auto", "auto", profile=profile, encoder="auto"
+            )
+            if result.ok:
+                self.config.encoder = "auto"
+        if not result.ok:
+            if notify:
+                self.show_message(
+                    result.reason or "Нет доступной комбинации контейнера и кодеков GStreamer",
+                    error=True,
+                )
+            return False
+        changed = False
+        if result.container and result.container != self.config.container:
+            self.config.container = result.container
+            changed = True
+        if self.config.video_codec != "auto" and result.video_codec:
+            if result.video_codec != self.config.video_codec:
+                self.config.video_codec = result.video_codec
+                changed = True
+        if result.audio_codec and result.audio_codec != self.config.audio_codec:
+            self.config.audio_codec = result.audio_codec
+            changed = True
+        if result.adjustments:
+            changed = True
+            if notify:
+                self.show_message(result.warning or result.reason)
+        if changed:
+            self._save_config()
+        return True
+
     def set_video_codec(self, codec: str) -> None:
         if self._reject_setting_during_recording("видеокодек"):
             return
         if codec not in ("auto", "h264", "hevc", "vp9", "av1"):
             return
-        self.config.video_codec = codec
+        label = compatibility.VIDEO_LABELS.get(codec, codec)
+        if codec == "auto":
+            containers = self._available_containers_for("auto")
+            if not containers:
+                result = compatibility.check_compatibility(
+                    self.config.container, "auto", profile=self._compat_profile(), encoder="auto"
+                )
+                self.show_message(
+                    result.reason or "Нет доступного видеокодека GStreamer", error=True
+                )
+                self._refresh_settings()
+                return
+            if self.config.container not in containers:
+                if len(containers) == 1:
+                    self.config.container = containers[0]
+                else:
+                    self.show_message(
+                        "Выберите совместимый контейнер для автоматического кодека: "
+                        + ", ".join(encoders.container_spec(key).title for key in containers),
+                        error=True,
+                    )
+                    self._refresh_settings()
+                    return
+            self.config.video_codec = "auto"
+        else:
+            containers = self._available_containers_for(codec)
+            if not containers:
+                result = compatibility.check_compatibility(
+                    self.config.container, codec, profile=self._compat_profile(), encoder="auto"
+                )
+                self.show_message(
+                    result.reason or f"Видеокодек {label} недоступен в GStreamer", error=True
+                )
+                self._refresh_settings()
+                return
+            if self.config.container not in containers:
+                if len(containers) == 1:
+                    previous = self.config.container
+                    self.config.container = containers[0]
+                    self.config.video_codec = codec
+                    self.show_message(
+                        f"Контейнер {encoders.container_spec(previous).title} несовместим с {label}; "
+                        f"выбран {encoders.container_spec(containers[0]).title}"
+                    )
+                else:
+                    options = ", ".join(encoders.container_spec(key).title for key in containers)
+                    self.show_message(
+                        f"Видеокодек {label} несовместим с контейнером "
+                        f"{encoders.container_spec(self.config.container).title}. "
+                        f"Доступные контейнеры: {options}",
+                        error=True,
+                    )
+                    self._refresh_settings()
+                    return
+            else:
+                self.config.video_codec = codec
+            if self.config.encoder != "auto" and self.config.encoder not in compatibility.video_encoders_for(
+                self.config.container, codec
+            ):
+                self.config.encoder = "auto"
+                self.show_message(
+                    f"Кодировщик несовместим с {label}; выбран автоматический выбор", error=True
+                )
+        if not self._adjust_audio_codec(notify=False):
+            self._refresh_settings()
+            return
         self._save_config()
         self._refresh_settings()
 
@@ -1235,7 +1552,43 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if container not in encoders.CONTAINERS:
             return
+        containers = self._available_containers_for(self.config.video_codec)
+        if container not in containers:
+            result = compatibility.check_compatibility(
+                container,
+                self.config.video_codec,
+                profile=self._compat_profile(),
+                encoder="auto",
+            )
+            self.show_message(
+                result.reason
+                or f"Контейнер {encoders.container_spec(container).title} несовместим с выбранным кодеком",
+                error=True,
+            )
+            self._refresh_settings()
+            return
+        if not compatibility.available_audio_codecs(container):
+            self.show_message(
+                f"Нет доступного аудиокодека для контейнера {encoders.container_spec(container).title}",
+                error=True,
+            )
+            self._refresh_settings()
+            return
         self.config.container = container
+        if self.config.encoder != "auto":
+            result = compatibility.check_compatibility(
+                container,
+                self.config.video_codec,
+                profile=self._compat_profile(),
+                encoder=self.config.encoder,
+            )
+            if not result.ok:
+                self.config.encoder = "auto"
+                self.show_message(
+                    "Выбранный кодировщик несовместим с новым контейнером; выбран автоматический выбор",
+                    error=True,
+                )
+        self._adjust_audio_codec(notify=True)
         self._save_config()
         self._refresh_settings()
 
@@ -1244,7 +1597,14 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if codec not in ("aac", "opus"):
             return
-        self.config.audio_codec = codec
+        result = compatibility.resolve_audio(self.config.container, codec)
+        if not result.ok or not result.audio_codec:
+            self.show_message(result.reason or "Аудиокодек недоступен", error=True)
+            self._refresh_settings()
+            return
+        self.config.audio_codec = result.audio_codec
+        if result.adjusted:
+            self.show_message(result.warning or result.reason)
         self._save_config()
         self._refresh_settings()
 
@@ -1258,8 +1618,19 @@ class MainWindow(Gtk.ApplicationWindow):
     def set_encoder(self, factory: str) -> None:
         if self._reject_setting_during_recording("кодировщик"):
             return
+        result = compatibility.check_compatibility(
+            self.config.container,
+            self.config.video_codec,
+            profile=self._compat_profile(),
+            encoder=factory,
+        )
+        if factory != "auto" and not result.ok:
+            self.show_message(result.reason or "Кодировщик несовместим с выбранной комбинацией", error=True)
+            self._refresh_settings()
+            return
         self.config.encoder = factory
         self._save_config()
+        self._refresh_settings()
 
     def set_audio_enabled(self, enabled: bool) -> None:
         if self._reject_setting_during_recording("запись звука"):
@@ -1267,6 +1638,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         self.config.audio_enabled = enabled
         self._save_config()
+        self._refresh_audio_monitor()
 
     def set_audio_device(self, device_id: str | None) -> None:
         if self._reject_setting_during_recording("микрофон"):
@@ -1274,10 +1646,12 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         self.config.audio_device = device_id
         self._save_config()
+        self._refresh_audio_monitor()
 
     def set_mic_gain(self, value: int) -> None:
         self.config.mic_gain = max(0, min(200, value))
         self._save_config()
+        self._refresh_audio_monitor()
 
     def set_blur_enabled(self, enabled: bool) -> bool:
         if enabled:
@@ -1486,6 +1860,7 @@ class MainWindow(Gtk.ApplicationWindow):
         try:
             monitor = Gst.DeviceMonitor.new()
             monitor.add_filter("Video/Source", Gst.Caps.from_string("video/x-raw"))
+            monitor.add_filter("Audio/Source", Gst.Caps.from_string("audio/x-raw"))
             monitor.start()
             self._monitor = monitor
             self._monitor_snapshot = self._monitor_devices()
@@ -1494,28 +1869,54 @@ class MainWindow(Gtk.ApplicationWindow):
             log.warning("монитор устройств недоступен: %s", error)
             self._monitor = None
 
-    def _monitor_devices(self) -> frozenset[str]:
+    def _monitor_devices(self) -> tuple[frozenset[str], frozenset[str]]:
+        video: set[str] = set()
+        audio: set[str] = set()
         if self._monitor is None:
-            return frozenset()
-        names: set[str] = set()
+            return frozenset(), frozenset()
         try:
             for device in self._monitor.get_devices():
                 properties = device.get_properties()
-                path = properties.get_string("api.v4l2.path") if properties is not None else None
-                names.add(path or device.get_display_name())
+                display = device.get_display_name() or ""
+                device_class = device.get_device_class() or ""
+                if "Audio" in device_class:
+                    components = ""
+                    if properties is not None:
+                        try:
+                            components = str(properties.get_string("alsa.components") or "")
+                        except Exception:  # noqa: BLE001
+                            components = ""
+                    audio.add(f"{display}|{components}")
+                else:
+                    path = None
+                    if properties is not None:
+                        try:
+                            path = properties.get_string("api.v4l2.path")
+                        except Exception:  # noqa: BLE001
+                            path = None
+                    video.add(path or display)
         except Exception as error:  # noqa: BLE001
             log.debug("не удалось прочитать устройства монитора: %s", error)
-        return frozenset(names)
+        return frozenset(video), frozenset(audio)
 
     def _poll_monitor(self) -> bool:
         if self._monitor is None:
             return False
         snapshot = self._monitor_devices()
         if snapshot != self._monitor_snapshot:
+            old = self._monitor_snapshot
             self._monitor_snapshot = snapshot
-            log.info("изменился состав камер: %s", ", ".join(sorted(snapshot)))
-            if not self._busy and not self._recording:
+            video_changed = snapshot[0] != old[0]
+            audio_changed = snapshot[1] != old[1]
+            log.info(
+                "изменился состав устройств: камеры=%s, звук=%s",
+                ", ".join(sorted(snapshot[0])) or "нет",
+                ", ".join(sorted(snapshot[1])) or "нет",
+            )
+            if video_changed and not self._busy and not self._recording:
                 self._discover_cameras_async()
+            if audio_changed:
+                self._discover_audio_async()
         return True
 
     # ------------------------------------------------------------------ close
@@ -1535,6 +1936,12 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _shutdown(self) -> None:
         self._stop_focus_worker()
+        monitor = self._take_audio_monitor()
+        if monitor is not None:
+            try:
+                monitor.stop()
+            except Exception:  # noqa: BLE001
+                pass
         if self.settings_window is not None:
             self.settings_window.destroy()
             self.settings_window = None

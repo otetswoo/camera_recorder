@@ -50,19 +50,56 @@ def _parse_usb(components: str) -> tuple[str, str] | None:
     return match.group(1).lower(), match.group(2).lower()
 
 
-def _match_camera(cameras: list[CameraDevice], components: str) -> CameraDevice | None:
-    usb = _parse_usb(components)
-    if usb is None:
+def _match_camera(cameras: list[CameraDevice], text: str) -> CameraDevice | None:
+    """Сопоставляет аудиоисточник с камерой по USB VID/PID или имени модели.
+
+    Микрофон USB-камеры не обязан быть привязан к тому же /dev/videoN,
+    поэтому используется независимый идентификатор USB-устройства.
+    """
+    if not cameras or not text:
         return None
-    vendor, product = usb
-    return next(
-        (
-            camera
-            for camera in cameras
-            if camera.vendor_id == vendor and camera.product_id == product
-        ),
-        None,
-    )
+    usb = _parse_usb(text)
+    if usb is not None:
+        vendor, product = usb
+        by_usb = next(
+            (
+                camera
+                for camera in cameras
+                if camera.vendor_id.lower() == vendor and camera.product_id.lower() == product
+            ),
+            None,
+        )
+        if by_usb is not None:
+            return by_usb
+    normalized = re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+    if not normalized:
+        return None
+    matches: list[CameraDevice] = []
+    for camera in cameras:
+        name = re.sub(r"[^a-z0-9]+", " ", camera.name.lower()).strip()
+        if len(name) >= 4 and name in normalized:
+            matches.append(camera)
+    return matches[0] if len(matches) == 1 else None
+
+
+def _property_text(properties: dict[str, Any] | None, *extra: str) -> str:
+    parts = [str(value) for value in extra if value]
+    if properties:
+        for key in (
+            "alsa.components",
+            "alsa.card_name",
+            "alsa.long_card_name",
+            "alsa.name",
+            "device.description",
+            "device.product.name",
+            "device.name",
+            "node.description",
+            "node.name",
+        ):
+            value = properties.get(key)
+            if value:
+                parts.append(str(value))
+    return " ".join(parts)
 
 
 def _clean(text: str | None) -> str:
@@ -77,31 +114,29 @@ def _friendly_name(
     properties: dict[str, Any],
     camera: CameraDevice | None,
 ) -> str:
-    haystack = " ".join(
-        [
-            source_name,
-            description,
-            str(properties.get("node.description", "")),
-            str(properties.get("device.description", "")),
-            str(properties.get("alsa.card_name", "")),
-            str(properties.get("device.product.name", "")),
-        ]
-    ).lower()
-    if "xzdcam" in haystack:
-        return "XZDCam — Встроенный микрофон"
-    if camera is not None and ("usb" in haystack or camera.vendor_id):
+    haystack = _property_text(properties, source_name, description).lower()
+    if camera is not None:
         return f"{camera.name} — Встроенный микрофон"
+    if "usb" in haystack and ("microphone" in haystack or "camera" in haystack):
+        cleaned = _clean(description)
+        return f"{cleaned} — USB-микрофон" if cleaned else "USB-микрофон"
     if "usb" in haystack and "microphone" in haystack:
         return "USB-микрофон"
     if "realtek" in haystack:
         return "Аудиовход Realtek"
     if "analog" in haystack or "hda" in haystack or "pci" in haystack:
         return "Встроенный микрофон ноутбука"
-    for key in ("node.description", "device.description", "node.nick", "alsa.card_name"):
+    for key in (
+        "device.description",
+        "node.description",
+        "device.product.name",
+        "node.nick",
+        "alsa.card_name",
+    ):
         value = _clean(str(properties.get(key, "")))
         if value:
             return value
-    return _clean(description) or source_name
+    return _clean(description) or _clean(source_name) or source_name
 
 
 def discover_audio(cameras: list[CameraDevice] | None = None) -> list[AudioDevice]:
@@ -124,9 +159,10 @@ def discover_audio(cameras: list[CameraDevice] | None = None) -> list[AudioDevic
                 properties = item.get("properties") or {}
                 if not isinstance(properties, dict):
                     properties = {}
-                components = str(properties.get("alsa.components", ""))
-                camera = _match_camera(cameras, components)
                 description = str(item.get("description") or "")
+                camera = _match_camera(
+                    cameras, _property_text(properties, name, description)
+                )
                 friendly = _friendly_name(name, description, properties, camera)
                 count = used_names.get(friendly, 0) + 1
                 used_names[friendly] = count
@@ -148,6 +184,35 @@ def discover_audio(cameras: list[CameraDevice] | None = None) -> list[AudioDevic
     return _fallback_devices(cameras)
 
 
+def _structure_properties(properties) -> dict[str, str]:
+    result: dict[str, str] = {}
+    if properties is None:
+        return result
+    for key in (
+        "device.api",
+        "api.alsa.path",
+        "alsa.card",
+        "alsa.device",
+        "alsa.components",
+        "alsa.card_name",
+        "alsa.long_card_name",
+        "alsa.name",
+        "device.description",
+        "device.product.name",
+        "device.name",
+        "node.description",
+        "node.name",
+        "pulse.name",
+    ):
+        try:
+            value = properties.get_string(key)
+        except Exception:  # noqa: BLE001 - свойство может отсутствовать
+            value = None
+        if value:
+            result[key] = str(value)
+    return result
+
+
 def _fallback_devices(cameras: list[CameraDevice]) -> list[AudioDevice]:
     try:
         import gi
@@ -167,57 +232,52 @@ def _fallback_devices(cameras: list[CameraDevice]) -> list[AudioDevice]:
         default = _default_source()
         used: set[str] = set()
         for device in monitor.get_devices():
-            properties = device.get_properties()
-            api = str(properties.get_string("device.api") or "").lower() if properties else ""
+            props = _structure_properties(device.get_properties())
+            api = props.get("device.api", "").lower()
             if api not in ("pulse", "pipewire", "alsa", ""):
                 log.debug("аудиоустройство с неподдерживаемым API пропущено: %s", api)
                 continue
             display = device.get_display_name() or "Микрофон"
+            camera = _match_camera(cameras, _property_text(props, display))
+            friendly = _friendly_name(display, display, props, camera)
             if api == "alsa":
-                card = ""
-                number = ""
-                if properties:
-                    card = str(properties.get_string("alsa.card") or "")
-                    number = str(properties.get_string("alsa.device") or "")
+                card = props.get("alsa.card", "")
+                number = props.get("alsa.device", "")
                 if card and number:
                     hardware = f"plughw:{card},{number}"
                 else:
                     # Без номера карты/устройства alsasrc не сможет открыть
                     # конкретный источник; оставляем запись только с явным device.
-                    candidates = []
-                    if properties:
-                        for key in ("api.alsa.path", "device.name", "node.name"):
-                            value = properties.get_string(key)
-                            if value:
-                                candidates.append(str(value))
-                                break
-                    hardware = candidates[0] if candidates else ""
+                    hardware = ""
+                    for key_name in ("api.alsa.path", "device.name", "node.name"):
+                        value = props.get(key_name)
+                        if value:
+                            hardware = value
+                            break
                 if not hardware:
                     log.debug("ALSA-устройство без пригодного идентификатора: %s", display)
                     continue
-                value = hardware
                 device_id = f"alsa:{hardware}"
-                key = device_id
-                if key in used:
+                if device_id in used:
                     continue
-                used.add(key)
+                used.add(device_id)
                 result.append(
                     AudioDevice(
                         id=device_id,
-                        name=display,
-                        device=value,
+                        name=friendly,
+                        device=hardware,
+                        linked_camera=camera.id if camera else None,
                         is_default=bool(not result and not default),
                         api="alsa",
                     )
                 )
                 continue
             name = None
-            if properties:
-                for key_name in ("pulse.name", "node.name", "device.name"):
-                    value = properties.get_string(key_name)
-                    if value:
-                        name = value
-                        break
+            for key_name in ("pulse.name", "node.name", "device.name"):
+                value = props.get(key_name)
+                if value:
+                    name = value
+                    break
             value = name or display
             device_id = f"pulse:{value}"
             if device_id in used:
@@ -226,8 +286,9 @@ def _fallback_devices(cameras: list[CameraDevice]) -> list[AudioDevice]:
             result.append(
                 AudioDevice(
                     id=device_id,
-                    name=display,
+                    name=friendly,
                     device=value,
+                    linked_camera=camera.id if camera else None,
                     is_default=value == default,
                     api="pulse",
                 )

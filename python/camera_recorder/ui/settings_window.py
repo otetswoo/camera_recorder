@@ -11,7 +11,7 @@ from gi.repository import Gtk  # noqa: E402
 
 from .. import APP_NAME, APP_ID, PROJECT_URL, __version__
 from ..config import Config, StoredFocus
-from ..video import encoders
+from ..video import compatibility, encoders
 from ..video.profiles import (
     PROFILE_ORDER,
     PROFILES,
@@ -115,6 +115,10 @@ class SettingsWindow(Gtk.Window):
         self.container_dropdown = dropdown(["MP4", "MKV", "WebM"])
         self.container_dropdown.connect("notify::selected", self._on_container)
         box.append(self._row("Контейнер", self.container_dropdown))
+
+        self.compat_status = Gtk.Label(xalign=0, wrap=True)
+        self.compat_status.add_css_class("hint")
+        box.append(self.compat_status)
 
         self.encoder_dropdown = dropdown(["Автоматически"])
         self.encoder_dropdown.connect("notify::selected", self._on_encoder)
@@ -328,28 +332,35 @@ class SettingsWindow(Gtk.Window):
                 self.profile_dropdown.set_selected(1)
             self._refresh_mode_label()
             self._refresh_camera_modes()
-            self.codec_dropdown.set_selected(
-                self._codec_keys.index(config.video_codec)
-                if config.video_codec in self._codec_keys
-                else 0
-            )
-            self.container_dropdown.set_selected(
-                self._container_keys.index(config.container)
-                if config.container in self._container_keys
-                else 0
-            )
+            self._refresh_compatibility(config)
             self.bitrate_spin.set_value(config.bitrate_kbps)
-            self.audio_codec_dropdown.set_selected(
-                self._audio_codec_keys.index(config.audio_codec)
-                if config.audio_codec in self._audio_codec_keys
-                else 0
-            )
             self.audio_bitrate_spin.set_value(config.audio_bitrate_kbps)
 
             labels = ["Автоматически"]
             self._encoder_factories = ["auto"]
             current_index = 0
+            selected_container = (
+                config.container
+                if config.container in self._container_keys
+                else (self._container_keys[0] if self._container_keys else None)
+            )
+            allowed_encoders: set[str] = set()
+            if selected_container:
+                if (
+                    config.video_codec != "auto"
+                    and config.video_codec in compatibility.available_video_codecs(selected_container)
+                ):
+                    allowed_encoders = set(
+                        compatibility.video_encoders_for(selected_container, config.video_codec)
+                    )
+                else:
+                    for codec in compatibility.available_video_codecs(selected_container):
+                        allowed_encoders.update(
+                            compatibility.video_encoders_for(selected_container, codec)
+                        )
             for index, info in enumerate(main.encoders, start=1):
+                if allowed_encoders and info.factory not in allowed_encoders:
+                    continue
                 labels.append(info.status_label)
                 self._encoder_factories.append(info.factory)
                 if info.factory == config.encoder:
@@ -357,6 +368,8 @@ class SettingsWindow(Gtk.Window):
             self.encoder_dropdown.set_model(Gtk.StringList.new(labels))
             self.encoder_dropdown.set_selected(current_index)
             selected = config.encoder if config.encoder != "auto" else "автоматический выбор"
+            if config.encoder not in self._encoder_factories:
+                selected += " (несовместим с выбранной комбинацией)"
             self.encoder_status.set_text(f"Выбрано: {selected}; проверка выполняется в фоне.")
 
             self.audio_enabled.set_active(config.audio_enabled)
@@ -392,6 +405,96 @@ class SettingsWindow(Gtk.Window):
             self.folder_label.set_text(config.output_dir)
         finally:
             self._updating = False
+
+    def _refresh_compatibility(self, config: Config) -> None:
+        profile = normalize_profile(config.profile)
+        containers = compatibility.available_containers(
+            config.video_codec, profile=profile, encoder=config.encoder
+        )
+        if not containers and config.encoder != "auto":
+            containers = compatibility.available_containers(
+                config.video_codec, profile=profile, encoder="auto"
+            )
+        self._container_keys = list(containers)
+        container_labels = [
+            encoders.container_spec(key).title for key in self._container_keys
+        ]
+        self.container_dropdown.set_model(
+            Gtk.StringList.new(container_labels or ["—"])
+        )
+        selected_container = (
+            config.container
+            if config.container in self._container_keys
+            else (self._container_keys[0] if self._container_keys else None)
+        )
+        if selected_container is not None:
+            self.container_dropdown.set_selected(
+                self._container_keys.index(selected_container)
+            )
+        else:
+            self.container_dropdown.set_selected(0)
+
+        codecs = (
+            list(compatibility.available_video_codecs(selected_container))
+            if selected_container
+            else []
+        )
+        self._codec_keys = ["auto"] + codecs if codecs else []
+        codec_labels = [
+            "Автоматически (по профилю)"
+            if key == "auto"
+            else compatibility.VIDEO_LABELS.get(key, key)
+            for key in self._codec_keys
+        ]
+        self.codec_dropdown.set_model(Gtk.StringList.new(codec_labels or ["—"]))
+        if config.video_codec in self._codec_keys:
+            self.codec_dropdown.set_selected(self._codec_keys.index(config.video_codec))
+        elif self._codec_keys:
+            self.codec_dropdown.set_selected(0)
+        else:
+            self.codec_dropdown.set_selected(0)
+
+        audio_codes = (
+            list(compatibility.available_audio_codecs(selected_container))
+            if selected_container
+            else []
+        )
+        self._audio_codec_keys = audio_codes
+        audio_labels = [compatibility.AUDIO_LABELS.get(key, key) for key in audio_codes]
+        self.audio_codec_dropdown.set_model(
+            Gtk.StringList.new(audio_labels or ["—"])
+        )
+        if config.audio_codec in audio_codes:
+            self.audio_codec_dropdown.set_selected(audio_codes.index(config.audio_codec))
+        else:
+            self.audio_codec_dropdown.set_selected(0)
+
+        if not selected_container:
+            result = compatibility.check_compatibility(
+                config.container,
+                config.video_codec,
+                audio_codec=config.audio_codec,
+                profile=profile,
+                encoder="auto",
+            )
+            text = result.reason or "Нет доступных контейнеров GStreamer."
+        elif not self._codec_keys:
+            result = compatibility.check_compatibility(
+                selected_container,
+                "auto",
+                profile=profile,
+                encoder="auto",
+            )
+            text = result.reason or (
+                f"Нет доступного видеокодека для контейнера "
+                f"{encoders.container_spec(selected_container).title}."
+            )
+        elif not audio_codes:
+            result = compatibility.resolve_audio(selected_container, "auto")
+            text = result.reason or "Нет доступного аудиокодека GStreamer."
+        else:
+            text = "Доступные контейнеры и кодеки определяются установленными плагинами GStreamer."
+        self.compat_status.set_text(text)
 
     def _refresh_mode_label(self) -> None:
         camera = self.main.camera
@@ -460,13 +563,19 @@ class SettingsWindow(Gtk.Window):
             self.resolution_dropdown,
             self.fps_dropdown,
             self.format_dropdown,
-            self.codec_dropdown,
             self.bitrate_spin,
-            self.container_dropdown,
-            self.audio_codec_dropdown,
-            self.audio_bitrate_spin,
         ):
             widget.set_sensitive(editable)
+        self.codec_dropdown.set_sensitive(editable and bool(self._codec_keys))
+        self.container_dropdown.set_sensitive(
+            editable and bool(self._container_keys)
+        )
+        self.audio_codec_dropdown.set_sensitive(
+            editable and bool(self._audio_codec_keys)
+        )
+        self.audio_bitrate_spin.set_sensitive(
+            editable and bool(self._audio_codec_keys)
+        )
 
     def _refresh_audio(self) -> None:
         labels = ["Системный источник по умолчанию"]

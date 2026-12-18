@@ -21,9 +21,56 @@ gi.require_version("GstApp", "1.0")
 from gi.repository import Gst, GstApp  # noqa: E402,F401
 
 from .models import ModelError, model_path
-from .segmentation import PersonSegmenter, SegmentationError, TimedSegmenter, backend_diagnostics
+from .segmentation import (
+    INPUT_SIZE,
+    PersonSegmenter,
+    SegmentationError,
+    TimedSegmenter,
+    backend_diagnostics,
+)
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _QualityProfile:
+    reuse: int
+    mask_scale: float
+    blur_scale: float
+    ema_alpha: float
+    mask_erode: int
+    feather_scale: float
+
+
+_PROFILES: dict[str, _QualityProfile] = {
+    # Высокое качество: маска и размытие в полном разрешении, каждый кадр.
+    "high": _QualityProfile(
+        reuse=1,
+        mask_scale=1.0,
+        blur_scale=1.0,
+        ema_alpha=0.75,
+        mask_erode=1,
+        feather_scale=0.9,
+    ),
+    # Баланс: половина разрешения маски и фона, обновление через кадр.
+    "balanced": _QualityProfile(
+        reuse=2,
+        mask_scale=0.5,
+        blur_scale=0.5,
+        ema_alpha=0.65,
+        mask_erode=1,
+        feather_scale=1.0,
+    ),
+    # Производительность: четверть разрешения, редкое обновление маски.
+    "performance": _QualityProfile(
+        reuse=4,
+        mask_scale=0.25,
+        blur_scale=0.25,
+        ema_alpha=0.5,
+        mask_erode=0,
+        feather_scale=1.3,
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -33,8 +80,48 @@ class BlurSettings:
     softness: int = 50
 
     @property
+    def _profile(self) -> _QualityProfile:
+        return _PROFILES.get(self.quality, _PROFILES["balanced"])
+
+    @property
     def reuse(self) -> int:
-        return {"high": 1, "balanced": 2, "performance": 3}.get(self.quality, 2)
+        """Интервал обновления маски в кадрах."""
+        return self._profile.reuse
+
+    @property
+    def input_size(self) -> int:
+        """Размер входа модели сегментации.
+
+        ONNX-модель mediapipe-selfie-segmentation.onnx имеет фиксированный
+        тензор [N, 3, 256, 256], поэтому размер входа не зависит от режима.
+        Различаются разрешение обработки маски и частота её обновления.
+        """
+        return INPUT_SIZE
+
+    @property
+    def mask_scale(self) -> float:
+        """Доля от разрешения кадра для смягчения границы маски."""
+        return self._profile.mask_scale
+
+    @property
+    def blur_scale(self) -> float:
+        """Доля от разрешения кадра для размытия фона."""
+        return self._profile.blur_scale
+
+    @property
+    def ema_alpha(self) -> float:
+        """Вес свежей маски во временном сглаживании."""
+        return self._profile.ema_alpha
+
+    @property
+    def mask_erode(self) -> int:
+        """Число итераций сужения маски перед размытием границы."""
+        return self._profile.mask_erode
+
+    @property
+    def feather_scale(self) -> float:
+        """Множитель ширины размытой границы маски."""
+        return self._profile.feather_scale
 
     @property
     def enabled(self) -> bool:
@@ -57,31 +144,70 @@ def blur_available() -> tuple[bool, str]:
     return bool(info["available"]), str(info["message"])
 
 
-def soften_mask(mask: "np.ndarray", width: int, height: int, softness: int = 50) -> "np.ndarray":
+def soften_mask(
+    mask: "np.ndarray",
+    width: int,
+    height: int,
+    softness: int = 50,
+    *,
+    scale: float = 1.0,
+    erode: int = 1,
+    feather: float = 1.0,
+) -> "np.ndarray":
     """Готовит маску для смешивания: убирает ореол и смягчает границу.
 
     Маска сегментатора имеет размер 256×256. Сначала она масштабируется к
-    кадру, затем слегка сужается (1 пиксель), чтобы фон у контура человека не
-    оставался резким, и только после этого размывается. Слишком сильное
-    расширение маски специально не применяется.
+    рабочему разрешению (доля ``scale`` от кадра), затем слегка сужается,
+    чтобы фон у контура человека не оставался резким, и размывается. Итоговая
+    маска возвращается в разрешении кадра. Уменьшение ``scale`` снижает
+    стоимость обработки границы и делает её мягче.
     """
     import cv2
 
+    width = max(1, int(width))
+    height = max(1, int(height))
+    scale = max(0.1, min(1.0, float(scale)))
+    work_width = max(1, int(round(width * scale)))
+    work_height = max(1, int(round(height * scale)))
+    interpolation = cv2.INTER_AREA if scale < 1.0 else cv2.INTER_LINEAR
     resized = cv2.resize(
         np.asarray(mask, dtype=np.float32),
-        (int(width), int(height)),
-        interpolation=cv2.INTER_LINEAR,
+        (work_width, work_height),
+        interpolation=interpolation,
     )
     resized = np.clip(resized, 0.0, 1.0)
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    narrowed = cv2.erode(resized, kernel, iterations=1)
-    scale = max(0.7, min(1.5, min(width, height) / 720.0))
-    sigma = max(0.6, min(6.0, (0.7 + max(0.0, min(100.0, softness)) / 100.0 * 4.3) * scale))
+    iterations = max(0, min(3, int(erode)))
+    if iterations:
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+        narrowed = cv2.erode(resized, kernel, iterations=iterations)
+    else:
+        narrowed = resized
+    frame_scale = max(0.7, min(1.5, min(width, height) / 720.0))
+    sigma = max(0.6, min(6.0, (0.7 + max(0.0, min(100.0, softness)) / 100.0 * 4.3) * frame_scale))
+    sigma = max(0.3, min(12.0, sigma * scale * max(0.5, min(2.0, float(feather)))))
     feathered = cv2.GaussianBlur(narrowed, (0, 0), sigma)
     # Небольшой сдвиг убирает остаточный ореол на границе, сохраняя центр
     # маски полностью непрозрачным.
     feathered = np.clip((feathered - 0.005) / 0.995, 0.0, 1.0)
+    if work_width != width or work_height != height:
+        feathered = cv2.resize(feathered, (width, height), interpolation=cv2.INTER_LINEAR)
+        feathered = np.clip(feathered, 0.0, 1.0)
     return feathered.astype(np.float32)
+
+
+def blur_frame(frame: "np.ndarray", sigma: float, scale: float = 1.0) -> "np.ndarray":
+    """Размывает кадр; при ``scale`` < 1 работает в уменьшенном разрешении."""
+    import cv2
+
+    scale = max(0.1, min(1.0, float(scale)))
+    if scale >= 1.0:
+        return cv2.GaussianBlur(frame, (0, 0), sigma)
+    height, width = frame.shape[:2]
+    small_width = max(1, int(round(width * scale)))
+    small_height = max(1, int(round(height * scale)))
+    small = cv2.resize(frame, (small_width, small_height), interpolation=cv2.INTER_AREA)
+    small = cv2.GaussianBlur(small, (0, 0), max(0.3, sigma * scale))
+    return cv2.resize(small, (width, height), interpolation=cv2.INTER_LINEAR)
 
 
 def blend_with_mask(frame: "np.ndarray", blurred: "np.ndarray", mask: "np.ndarray") -> "np.ndarray":
@@ -123,6 +249,7 @@ class BlurProcessor:
         self._mask: np.ndarray | None = None
         self._ema: np.ndarray | None = None
         self._counter = 0
+        self._force_update = True
         self.last_frame_ms = 0.0
         self.last_mask_ms = 0.0
         self.last_blur_ms = 0.0
@@ -135,26 +262,45 @@ class BlurProcessor:
     def backend(self) -> str:
         return self.segmenter.segmenter.backend
 
+    def update_settings(self, settings: BlurSettings) -> None:
+        if settings.quality != self.settings.quality:
+            self._force_update = True
+        self.settings = settings
+
     def process(self, frame: np.ndarray) -> np.ndarray:
         started = time.perf_counter()
         height, width = frame.shape[:2]
+        settings = self.settings
         self._counter += 1
-        if self._mask is None or self._counter % self.settings.reuse == 0:
-            fresh = self.segmenter.segment(frame)
-            if self._ema is None:
+        if (
+            self._mask is None
+            or self._force_update
+            or self._counter % settings.reuse == 0
+        ):
+            fresh = np.asarray(self.segmenter.segment(frame), dtype=np.float32)
+            if self._ema is None or self._ema.shape != fresh.shape:
                 self._ema = fresh
             else:
-                # Умеренное временное сглаживание: свежая маска имеет больший
-                # вес, чтобы контур не отставал от движения.
-                self._ema = 0.65 * fresh + 0.35 * self._ema
+                # Временное сглаживание с весом свежей маски из профиля режима.
+                alpha = settings.ema_alpha
+                self._ema = alpha * fresh + (1.0 - alpha) * self._ema
             self._mask = self._ema
+            self._force_update = False
 
-        if self.settings.strength <= 0:
+        if settings.strength <= 0:
             return frame
 
         raw_mask = np.asarray(self._mask, dtype=np.float32).copy()
         mask_started = time.perf_counter()
-        mask = soften_mask(raw_mask, width, height, self.settings.softness)
+        mask = soften_mask(
+            raw_mask,
+            width,
+            height,
+            settings.softness,
+            scale=settings.mask_scale,
+            erode=settings.mask_erode,
+            feather=settings.feather_scale,
+        )
         self.last_mask_ms = (time.perf_counter() - mask_started) * 1000.0
         coverage = float(mask.mean())
         self.last_mask_coverage = coverage
@@ -163,9 +309,9 @@ class BlurProcessor:
             return frame
 
         blur_started = time.perf_counter()
-        base_sigma = 2.5 + max(0, min(100, self.settings.strength)) * 0.18
+        base_sigma = 2.5 + max(0, min(100, settings.strength)) * 0.18
         sigma = base_sigma * max(0.7, min(1.5, min(width, height) / 720.0))
-        blurred = self.cv2.GaussianBlur(frame, (0, 0), sigma)
+        blurred = blur_frame(frame, sigma, settings.blur_scale)
         self.last_blur_ms = (time.perf_counter() - blur_started) * 1000.0
 
         blend_started = time.perf_counter()
@@ -287,6 +433,9 @@ class BackgroundBlurWorker(threading.Thread):
                         "blend_ms": round(self._processor.last_blend_ms, 2),
                         "coverage": round(self._processor.last_mask_coverage, 3),
                         "reuse": self.settings.reuse,
+                        "quality": self.settings.quality,
+                        "mask_scale": self.settings.mask_scale,
+                        "blur_scale": self.settings.blur_scale,
                         "backend": self._processor.backend,
                     }
         except Exception as error:  # noqa: BLE001 - поток не должен убивать приложение
@@ -302,7 +451,7 @@ class BackgroundBlurWorker(threading.Thread):
     def update_settings(self, settings: BlurSettings) -> None:
         self.settings = settings
         if self._processor is not None:
-            self._processor.settings = settings
+            self._processor.update_settings(settings)
 
     def stop(self, timeout: float = 2.0) -> None:
         self._stop_event.set()

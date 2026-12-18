@@ -15,6 +15,9 @@ from .models import ModelError, model_path, verify_model
 
 log = logging.getLogger(__name__)
 
+# ONNX-модель mediapipe-selfie-segmentation.onnx принимает фиксированный
+# тензор [N, 3, 256, 256] и возвращает [N, 1, 256, 256]; менять размер входа
+# нельзя без замены модели.
 INPUT_SIZE = 256
 
 

@@ -18,6 +18,7 @@ def mic_state(
     audio_discovered: bool = False,
     audio_devices: list | tuple = (),
     audio_discovery_error: str | None = None,
+    monitor_error: str | None = None,
     activity: bool = False,
 ) -> tuple[str, str]:
     """Возвращает (состояние, подсказка) без имитации активности."""
@@ -32,6 +33,8 @@ def mic_state(
         return MIC_IDLE, "Микрофон включён, звуковой активности нет"
     if audio_discovered and not audio_devices:
         return MIC_ERROR, audio_discovery_error or "Микрофон не найден"
+    if monitor_error:
+        return MIC_ERROR, f"Ошибка аудиоустройства: {monitor_error}"
     if activity:
         return MIC_ACTIVE, "Микрофон: есть звуковой сигнал"
     if not audio_discovered:

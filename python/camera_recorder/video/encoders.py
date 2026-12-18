@@ -275,6 +275,9 @@ def invalidate() -> None:
     global _CACHE
     with _CACHE_LOCK:
         _CACHE = None
+    from . import compatibility
+
+    compatibility.clear_cache()
 
 
 def _usable(info: EncoderInfo) -> bool:
@@ -388,39 +391,41 @@ def container_spec(key: str) -> ContainerSpec:
 
 
 def container_available(key: str) -> bool:
-    ensure_gst()
+    from . import compatibility
+
     spec = container_spec(key)
-    return Gst.ElementFactory.find(spec.muxer) is not None
+    return compatibility.container_available(spec.key)
 
 
 def compatible_container(codec: str, requested: str) -> ContainerSpec:
+    from . import compatibility
+
     key = (requested or "mp4").strip().lower()
-    spec = CONTAINERS.get(key)
-    if spec is not None and codec in spec.video_codecs and container_available(key):
-        return spec
-    # Подбираем ближайший контейнер, совместимый с кодеком.
-    for fallback in ("mp4", "mkv", "webm"):
-        candidate = CONTAINERS[fallback]
-        if codec in candidate.video_codecs and container_available(fallback):
-            return candidate
-    raise PipelineError(f"Нет доступного контейнера GStreamer для кодека {codec}")
+    if key not in CONTAINERS:
+        key = "auto"
+    result = compatibility.resolve_compatibility(
+        container=key, video_codec=codec, audio_codec=None
+    )
+    if not result.ok or result.container not in CONTAINERS:
+        raise PipelineError(
+            result.reason or f"Нет доступного контейнера GStreamer для кодека {codec}"
+        )
+    return container_spec(result.container)
 
 
 def audio_encoder_available(codec: str) -> bool:
-    ensure_gst()
-    entries = AUDIO_ENCODERS.get(codec, ())
-    for factory, _title, parser, _scale in entries:
-        if Gst.ElementFactory.find(factory) is not None and Gst.ElementFactory.find(parser) is not None:
-            return True
-    return False
+    from . import compatibility
+
+    return compatibility.audio_encoder_available(codec)
 
 
 def audio_codec_for_container(container: str, requested: str) -> str:
+    from . import compatibility
+
     spec = container_spec(container)
-    key = (requested or "aac").strip().lower()
-    if key in spec.audio_codecs and audio_encoder_available(key):
-        return key
-    for fallback in spec.audio_codecs:
-        if audio_encoder_available(fallback):
-            return fallback
-    raise PipelineError(f"Нет доступного аудиокодека для контейнера {spec.title}")
+    result = compatibility.resolve_audio(spec.key, requested or "aac")
+    if not result.ok or result.audio_codec is None:
+        raise PipelineError(
+            result.reason or f"Нет доступного аудиокодека для контейнера {spec.title}"
+        )
+    return result.audio_codec

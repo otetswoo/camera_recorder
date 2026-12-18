@@ -61,3 +61,27 @@ def test_mic_not_found_error_state():
     )
     assert state == MIC_ERROR
     assert "не найден" in text.lower()
+
+
+def test_mic_activity_without_recording():
+    state, text = mic_state(
+        audio_enabled=True,
+        recording=False,
+        audio_discovered=True,
+        audio_devices=["mic"],
+        activity=True,
+    )
+    assert state == MIC_ACTIVE
+    assert "сигнал" in text.lower()
+
+
+def test_mic_monitor_error_state():
+    state, text = mic_state(
+        audio_enabled=True,
+        recording=False,
+        audio_discovered=True,
+        audio_devices=["mic"],
+        monitor_error="Device is busy",
+    )
+    assert state == MIC_ERROR
+    assert "Device is busy" in text
