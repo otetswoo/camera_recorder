@@ -64,3 +64,19 @@ def test_record_button_contrast_and_disabled_state_present():
     assert ":disabled" in CSS
     assert ":hover" in CSS
     assert ":active" in CSS
+
+
+def test_record_button_overrides_theme_background_image():
+    normal = _rule(".record-button")
+    for prop in ("background-image", "border", "box-shadow"):
+        assert re.search(rf"(?<![\w-]){prop}:\s*none", normal), prop
+    for selector in (
+        ".record-button:hover",
+        ".record-button:active",
+        ".record-button:disabled",
+        ".record-button.recording",
+        ".record-button.recording:hover",
+    ):
+        rule = _rule(selector)
+        assert re.search(r"(?<![\w-])background-image:\s*none", rule), selector
+        assert _color(rule, "background-color")

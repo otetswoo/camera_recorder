@@ -85,6 +85,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.settings_window: SettingsWindow | None = None
 
         self._busy = False
+        self._busy_purpose = ""
+        self._pending_profile: str | None = None
         self._recording = False
         self._closing = False
         self._minimal = False
@@ -391,6 +393,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         self._camera_generation += 1
         generation = self._camera_generation
+        self._pending_profile = None
         self._stop_focus_worker()
         self._stop_preview()
         self.camera = camera
@@ -415,6 +418,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 # компоненты недоступны.
                 self.show_message(_('Размытие недоступно: {}').format(message), error=True)
         self._busy = True
+        self._busy_purpose = "preview"
         self._set_busy_ui(True, _('Применение режима камеры…'))
         self._launch_preview(camera, plan, bitrate, kind, manual, warning, generation, blur)
 
@@ -458,6 +462,7 @@ class MainWindow(Gtk.ApplicationWindow):
                         pass
                 return
             self._busy = False
+            self._busy_purpose = ""
             self._set_busy_ui(False)
             if error is not None:
                 log.error("не удалось применить режим %s: %s", plan.label, error)
@@ -473,6 +478,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 )
                 if self.settings_window is not None:
                     self.settings_window.refresh()
+                if self._pending_profile is not None:
+                    GLib.idle_add(self._apply_pending_profile)
                 return
             preview = result
             actual = preview.actual_mode
@@ -508,6 +515,8 @@ class MainWindow(Gtk.ApplicationWindow):
             self._save_config()
             if self.settings_window is not None:
                 self.settings_window.refresh()
+            if self._pending_profile is not None:
+                GLib.idle_add(self._apply_pending_profile)
 
         self._run_async(work, done)
 
@@ -554,6 +563,7 @@ class MainWindow(Gtk.ApplicationWindow):
         generation = self._camera_generation
         self._stop_preview()
         self._busy = True
+        self._busy_purpose = "preview"
         self._set_busy_ui(True, _('Переключение режима…'))
         self._launch_preview(
             camera, plan, bitrate, kind, manual, None, generation, self._current_blur()
@@ -668,6 +678,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.show_message(_('Сначала выберите камеру'), error=True)
             return
         self._busy = True
+        self._busy_purpose = "recording"
         self._set_busy_ui(True, _('Подготовка записи…'))
         camera = self.camera
         plan = self.plan
@@ -756,6 +767,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         def done(result, error):
             self._busy = False
+            self._busy_purpose = ""
             if error is not None:
                 self._set_busy_ui(False)
                 self.show_message(_('Запись не началась: {}').format(error), error=True)
@@ -792,6 +804,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 after()
             return
         self._busy = True
+        self._busy_purpose = "recording"
         self._set_busy_ui(True, _('Остановка записи…'))
 
         def work():
@@ -802,6 +815,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.preview = None
             self._recording = False
             self._busy = False
+            self._busy_purpose = ""
             self._set_busy_ui(False)
             self._update_recording_ui(False)
             self._reset_audio_level(update=False)
@@ -1348,13 +1362,19 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def set_profile(self, key: str) -> None:
         key = normalize_profile(key)
-        if self._recording or self._busy:
+        if self._recording or self.recorder is not None or self._busy_purpose == "recording":
             self.show_message(
                 _('Во время записи профиль изменить нельзя — остановите запись.'), error=True
             )
             self._sync_mode_controls(self.plan)
             self._refresh_settings()
             return
+        if self._busy:
+            # Переключение предпросмотра уже выполняется: сохраняем последний
+            # выбор и применим его после завершения текущей операции.
+            self._pending_profile = key
+            return
+        self._pending_profile = None
         if self.camera is not None:
             try:
                 plan, bitrate = build_plan(key, list(self.camera.modes))
@@ -1368,6 +1388,14 @@ class MainWindow(Gtk.ApplicationWindow):
         self._save_config()
         self._sync_mode_controls(self.plan)
         self._refresh_settings()
+
+    def _apply_pending_profile(self) -> bool:
+        key = self._pending_profile
+        self._pending_profile = None
+        if key is None or self._closing:
+            return False
+        self.set_profile(key)
+        return False
 
     def _reject_setting_during_recording(self, label: str) -> bool:
         if self._recording or self._busy:

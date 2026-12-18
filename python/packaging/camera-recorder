@@ -3,6 +3,7 @@ set -eu
 
 SELF=$(readlink -f "$0")
 BASE=$(dirname "$SELF")
+APP_ID="io.github.otetswoo.camerarecorder"
 
 if [ -n "${APPDIR:-}" ] && [ -d "$APPDIR/usr/share/camera-recorder/camera_recorder" ]; then
     APP="$APPDIR/usr/share/camera-recorder"
@@ -17,6 +18,110 @@ fi
 if ! command -v python3 >/dev/null 2>&1; then
     echo "Camera Recorder: не найден python3. AppImage использует системные Python 3, PyGObject, GTK4 и GStreamer; установите зависимости (ALT Linux: python3 python3-module-pygobject3 libgtk4-gir libgstreamer1.0-gir libgst-plugins1.0-gir gst-plugin-gtk4; Debian/Ubuntu: python3 python3-gi gir1.2-gtk-4.0 gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 gstreamer1.0-gtk4)." >&2
     exit 1
+fi
+
+integrate_appimage() {
+    [ -n "${APPIMAGE:-}" ] || return 0
+    [ -n "${HOME:-}" ] || return 0
+    local source_root=""
+    if [ -n "${APPDIR:-}" ] && [ -f "$APPDIR/usr/share/applications/$APP_ID.desktop" ]; then
+        source_root="$APPDIR/usr/share"
+    elif [ -f "$BASE/usr/share/applications/$APP_ID.desktop" ]; then
+        source_root="$BASE/usr/share"
+    fi
+    [ -n "$source_root" ] || return 0
+    local appimage_path
+    appimage_path=$(readlink -f "$APPIMAGE" 2>/dev/null || printf '%s' "$APPIMAGE")
+    local data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+    local desktop_dir="$data_home/applications"
+    local icons_dir="$data_home/icons/hicolor"
+    local desktop_file="$desktop_dir/$APP_ID.desktop"
+    mkdir -p "$desktop_dir" "$icons_dir" 2>/dev/null || return 0
+    local changed=0
+    changed=$(python3 - "$source_root" "$desktop_file" "$appimage_path" "$icons_dir" "$APP_ID" <<'PYINTEGRATE'
+import os
+import shutil
+import sys
+from pathlib import Path
+
+source_root = Path(sys.argv[1])
+desktop_path = Path(sys.argv[2])
+appimage = sys.argv[3]
+icons_dir = Path(sys.argv[4])
+app_id = sys.argv[5]
+changed = False
+
+src_desktop = source_root / "applications" / f"{app_id}.desktop"
+if src_desktop.is_file():
+    escaped = appimage.replace("\\", "\\\\").replace('"', '\\"')
+    out = []
+    seen_exec = False
+    for line in src_desktop.read_text(encoding="utf-8").splitlines():
+        if line.startswith("Exec="):
+            out.append(f'Exec="{escaped}"')
+            seen_exec = True
+        elif line.startswith("TryExec="):
+            continue
+        else:
+            out.append(line)
+    if not seen_exec:
+        out.append(f'Exec="{escaped}"')
+    content = "\n".join(out) + "\n"
+    if not desktop_path.is_file() or desktop_path.read_text(encoding="utf-8") != content:
+        desktop_path.write_text(content, encoding="utf-8")
+        os.chmod(desktop_path, 0o644)
+        changed = True
+
+src_icons = source_root / "icons" / "hicolor"
+if src_icons.is_dir():
+    for src in sorted(src_icons.rglob("*")):
+        if not src.is_file():
+            continue
+        rel = src.relative_to(src_icons)
+        dst = icons_dir / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if not dst.is_file() or dst.read_bytes() != src.read_bytes():
+            shutil.copyfile(src, dst)
+            os.chmod(dst, 0o644)
+            changed = True
+
+print("1" if changed else "0")
+PYINTEGRATE
+) || changed=0
+    local cache="$icons_dir/icon-theme.cache"
+    local refresh_cache=0
+    if [ "$changed" = "1" ] || [ ! -f "$cache" ]; then
+        refresh_cache=1
+    elif ! grep -a -q "$APP_ID" "$cache" 2>/dev/null; then
+        refresh_cache=1
+    fi
+    if [ "$changed" = "1" ] && command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q "$desktop_dir" >/dev/null 2>&1 || :
+    fi
+    if [ "$refresh_cache" = "1" ]; then
+        if command -v gtk4-update-icon-cache >/dev/null 2>&1; then
+            gtk4-update-icon-cache --force --quiet --ignore-theme-index --include-image-data "$icons_dir" >/dev/null 2>&1 || rm -f "$cache"
+        elif command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            gtk-update-icon-cache --force --quiet --ignore-theme-index --include-image-data "$icons_dir" >/dev/null 2>&1 || rm -f "$cache"
+        fi
+    fi
+    return 0
+}
+
+integrate_appimage || true
+
+if [ -n "${APPDIR:-}" ] && [ -d "$APPDIR/usr/share" ]; then
+    APP_DATA="$APPDIR/usr/share"
+elif [ -d "$BASE/usr/share/camera-recorder/camera_recorder" ]; then
+    APP_DATA="$BASE/usr/share"
+else
+    APP_DATA=""
+fi
+if [ -n "$APP_DATA" ]; then
+    case ":${XDG_DATA_DIRS:-}:" in
+        *":$APP_DATA:"*) ;;
+        *) export XDG_DATA_DIRS="$APP_DATA${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}" ;;
+    esac
 fi
 
 export PYTHONPATH="$APP${PYTHONPATH:+:$PYTHONPATH}"

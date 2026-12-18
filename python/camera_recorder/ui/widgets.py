@@ -87,6 +87,9 @@ CSS = """
     min-width: 54px;
     min-height: 54px;
     border-radius: 27px;
+    border: none;
+    box-shadow: none;
+    background-image: none;
     background-color: #c01c28;
     color: #ffffff;
     font-size: 22px;
@@ -137,11 +140,11 @@ CSS = """
 .size-compact .timer-label { font-size: 14px; }
 .size-tiny .timer-label { font-size: 13px; }
 .size-compact .mic-label { font-size: 11px; }
-.record-button:hover { background-color: #e01b24; }
-.record-button:active { background-color: #a51a23; }
-.record-button:disabled { background-color: alpha(#c01c28, 0.45); color: alpha(#ffffff, 0.7); }
-.record-button.recording { background-color: #777777; }
-.record-button.recording:hover { background-color: #8a8a8a; }
+.record-button:hover { background-image: none; background-color: #e01b24; }
+.record-button:active { background-image: none; background-color: #a51a23; }
+.record-button:disabled { background-image: none; background-color: alpha(#c01c28, 0.45); color: alpha(#ffffff, 0.7); }
+.record-button.recording { background-image: none; background-color: #777777; }
+.record-button.recording:hover { background-image: none; background-color: #8a8a8a; }
 .timer-label { font-size: 16px; font-feature-settings: "tnum"; }
 .record-indicator { color: #ff4d4d; font-size: 18px; }
 .level-bar { min-height: 10px; }

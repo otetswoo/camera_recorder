@@ -6,6 +6,9 @@ set -u
 PROJECT_URL="https://github.com/otetswoo/camera_recorder"
 RELEASE_API_URL="https://api.github.com/repos/otetswoo/camera_recorder/releases/latest"
 PACKAGE_NAME="camera-recorder"
+PACKAGE_FORMAT="rpm"
+APP_ID="io.github.otetswoo.camerarecorder"
+LEGACY_APP_ID="org.camera_recorder.CameraRecorder"
 SUPPORTED_ARCHES="x86_64 aarch64"
 
 MODE="install"
@@ -55,6 +58,8 @@ Camera Recorder — установка и обновление из GitHub Relea
   --version, -V       показать последнюю доступную версию Camera Recorder
   --check             проверить систему, наличие подходящего RPM и его доступность,
                       ничего не устанавливая
+  --appimage          установить/обновить AppImage в домашний каталог пользователя
+                      без root и создать ярлык в меню приложений и иконки hicolor
   --allow-downgrade   разрешить установку более старой версии поверх более новой
                       (явное подтверждение понижения версии)
 
@@ -82,6 +87,9 @@ parse_args() {
                 ;;
             --check)
                 MODE="check"
+                ;;
+            --appimage)
+                PACKAGE_FORMAT="appimage"
                 ;;
             --allow-downgrade)
                 ALLOW_DOWNGRADE=1
@@ -150,18 +158,20 @@ check_architecture() {
 }
 
 check_system() {
-    check_alt_linux
     check_architecture
     require_command curl
     require_command python3
     require_command sha256sum
     require_command mktemp
-    require_command rpm
-    require_command epm
     require_command wc
     require_command sed
     require_command head
     require_command awk
+    if [ "$PACKAGE_FORMAT" = "rpm" ]; then
+        check_alt_linux
+        require_command rpm
+        require_command epm
+    fi
 }
 
 ensure_tmp_dir() {
@@ -377,6 +387,72 @@ select_rpm() {
             SELECTED_SIZE="0"
             ;;
     esac
+}
+
+select_appimage() {
+    SELECTED_NAME=""
+    SELECTED_URL=""
+    SELECTED_SIZE="0"
+    local -a candidate_indices=()
+    local -a version_indices=()
+    local i name url size escaped_version
+    for i in "${!ASSET_NAMES[@]}"; do
+        name="${ASSET_NAMES[$i]}"
+        case "$name" in
+            *-debuginfo-*|*-debugsource-*|*-debug-*) continue ;;
+        esac
+        if [[ "$name" =~ ^camera-recorder-[0-9][A-Za-z0-9._+~-]*-${UNAME_ARCH}\.AppImage$ ]]; then
+            candidate_indices+=("$i")
+        fi
+    done
+    if [ "${#candidate_indices[@]}" -eq 0 ]; then
+        local available=""
+        if [ "${#ASSET_NAMES[@]}" -gt 0 ]; then
+            available=$(printf '%s' "${ASSET_NAMES[*]}")
+            die "в релизе $VERSION нет AppImage для архитектуры $UNAME_ARCH (доступные файлы: $available)"
+        fi
+        die "в релизе $VERSION нет AppImage; файлы релиза отсутствуют"
+    fi
+    if [ "${#candidate_indices[@]}" -gt 1 ]; then
+        escaped_version="${VERSION//./\\.}"
+        for i in "${candidate_indices[@]}"; do
+            name="${ASSET_NAMES[$i]}"
+            if [[ "$name" =~ ^camera-recorder-${escaped_version}-${UNAME_ARCH}\.AppImage$ ]]; then
+                version_indices+=("$i")
+            fi
+        done
+        if [ "${#version_indices[@]}" -eq 1 ]; then
+            candidate_indices=("${version_indices[0]}")
+        else
+            local names=""
+            for i in "${candidate_indices[@]}"; do names="$names ${ASSET_NAMES[$i]}"; done
+            die "неоднозначный выбор AppImage для архитектуры $UNAME_ARCH: подходят несколько файлов:$names"
+        fi
+    fi
+    i="${candidate_indices[0]}"
+    SELECTED_NAME="${ASSET_NAMES[$i]}"
+    SELECTED_URL="${ASSET_URLS[$i]}"
+    SELECTED_SIZE="${ASSET_SIZES[$i]}"
+    case "$SELECTED_NAME" in camera-recorder-*.AppImage) ;; *) die "неожиданное имя AppImage: $SELECTED_NAME" ;; esac
+    case "$SELECTED_NAME" in *[!A-Za-z0-9._+-]*) die "недопустимые символы в имени AppImage: $SELECTED_NAME" ;; esac
+    case "$SELECTED_URL" in https://*) ;; *) die "URL AppImage должен использовать HTTPS: $SELECTED_URL" ;; esac
+    case "$SELECTED_SIZE" in ''|*[!0-9]*) SELECTED_SIZE="0" ;; esac
+}
+
+get_appimage_dir() {
+    printf '%s' "${XDG_DATA_HOME:-$HOME/.local/share}/camera-recorder"
+}
+
+get_appimage_version() {
+    local app_dir app_image version_file version
+    app_dir=$(get_appimage_dir)
+    app_image="$app_dir/camera-recorder.AppImage"
+    version_file="$app_dir/version"
+    [ -x "$app_image" ] || return 1
+    [ -f "$version_file" ] || return 1
+    version=$(head -n 1 "$version_file" | tr -d '[:space:]')
+    [ -n "$version" ] || return 2
+    printf '%s' "$version"
 }
 
 get_installed_version() {
@@ -690,6 +766,94 @@ run_install() {
     log "Готово: Camera Recorder версии $VERSION установлена."
 }
 
+run_install_appimage() {
+    local data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+    local app_dir="$data_home/camera-recorder"
+    local app_dest="$app_dir/camera-recorder.AppImage"
+    local version_file="$app_dir/version"
+    local desktop_dir="$data_home/applications"
+    local icons_dir="$data_home/icons/hicolor"
+    local current="" current_rc=0
+    ensure_tmp_dir
+    current=$(get_appimage_version)
+    current_rc=$?
+    if [ "$current_rc" -eq 2 ]; then die "не удалось определить версию установленного AppImage"; fi
+    if [ "$current_rc" -eq 0 ]; then
+        local cmp
+        cmp=$(compare_versions "$current" "$VERSION")
+        if [ "$cmp" = "0" ] && [ -f "$desktop_dir/$APP_ID.desktop" ] && [ -x "$app_dest" ]; then
+            log "Camera Recorder AppImage версии $VERSION уже установлена; обновление не требуется."
+            return 0
+        fi
+        if [ "$cmp" = "1" ]; then
+            log "Установленная версия: $current. Доступная версия: $VERSION."
+            if ! confirm_downgrade "$current" "$VERSION"; then
+                die "установленная версия $current новее доступной $VERSION; автоматическое понижение не выполнено (для явного подтверждения используйте --allow-downgrade)"
+            fi
+        else
+            log "Установленная версия: $current. Доступная для обновления версия: $VERSION."
+        fi
+    else
+        log "Camera Recorder AppImage не установлена. Устанавливаемая версия: $VERSION."
+    fi
+    log "Выбран AppImage: $SELECTED_NAME"
+    local package_path download_rc=0
+    package_path=$(download_package) || download_rc=$?
+    if [ "$download_rc" -ne 0 ]; then exit "$download_rc"; fi
+    [ -n "$package_path" ] || die "не удалось получить путь к загруженному AppImage"
+    verify_checksum "$package_path"
+    chmod 755 "$package_path" || die "не удалось сделать AppImage исполняемым"
+    local extract_dir="$TMP_DIR/appimage-extract"
+    mkdir -p "$extract_dir" || die "не удалось создать каталог для распаковки AppImage"
+    if ! (cd "$extract_dir" && "$package_path" --appimage-extract >/dev/null 2>&1); then
+        die "не удалось распаковать AppImage для установки ярлыка и иконок"
+    fi
+    local extracted="$extract_dir/squashfs-root"
+    local source_desktop="$extracted/$APP_ID.desktop"
+    [ -f "$source_desktop" ] || source_desktop="$extracted/usr/share/applications/$APP_ID.desktop"
+    [ -f "$source_desktop" ] || die "в AppImage не найден $APP_ID.desktop"
+    mkdir -p "$app_dir" "$desktop_dir" "$icons_dir" || die "не удалось создать пользовательские каталоги приложения"
+    rm -f "$desktop_dir/$LEGACY_APP_ID.desktop" "$icons_dir/scalable/apps/$LEGACY_APP_ID.svg" "$icons_dir/symbolic/apps/$LEGACY_APP_ID-symbolic.svg" "$icons_dir"/*/apps/"$LEGACY_APP_ID".png
+    install -m 755 "$package_path" "$app_dest.new" || die "не удалось установить AppImage"
+    mv -f "$app_dest.new" "$app_dest" || die "не удалось заменить установленный AppImage"
+    python3 - "$source_desktop" "$desktop_dir/$APP_ID.desktop" "$app_dest" <<'PYEMBED' || die "не удалось создать desktop-файл"
+import sys
+src, dst, executable = sys.argv[1:4]
+lines = open(src, encoding="utf-8").read().splitlines()
+out = []
+seen_exec = False
+for line in lines:
+    if line.startswith("Exec="):
+        escaped = executable.replace("\\", "\\\\").replace('"', '\\"')
+        out.append(f'Exec="{escaped}"')
+        seen_exec = True
+    elif line.startswith("TryExec="):
+        continue
+    else:
+        out.append(line)
+if not seen_exec:
+    out.append(f'Exec="{executable}"')
+with open(dst, "w", encoding="utf-8") as fh:
+    fh.write("\n".join(out) + "\n")
+PYEMBED
+    if [ -d "$extracted/usr/share/icons/hicolor" ]; then
+        cp -a "$extracted/usr/share/icons/hicolor/." "$icons_dir/" || die "не удалось установить иконки AppImage"
+    else
+        die "в AppImage не найдены иконки hicolor"
+    fi
+    printf '%s\n' "$VERSION" > "$version_file"
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q "$desktop_dir" >/dev/null 2>&1 || :
+    fi
+    if command -v gtk4-update-icon-cache >/dev/null 2>&1; then
+        gtk4-update-icon-cache --force --quiet --ignore-theme-index --include-image-data "$icons_dir" >/dev/null 2>&1 || rm -f "$icons_dir/icon-theme.cache"
+    elif command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache --force --quiet --ignore-theme-index --include-image-data "$icons_dir" >/dev/null 2>&1 || rm -f "$icons_dir/icon-theme.cache"
+    fi
+    log "Готово: Camera Recorder AppImage версии $VERSION установлена в $app_dest."
+    log "Ярлык: $desktop_dir/$APP_ID.desktop; иконки: $icons_dir."
+}
+
 run_check() {
     local current=""
     local current_rc=0
@@ -700,7 +864,11 @@ run_check() {
     check_package_availability "$SELECTED_URL"
     log "Пакет доступен для скачивания: $SELECTED_URL"
 
-    current=$(get_installed_version)
+    if [ "$PACKAGE_FORMAT" = "appimage" ]; then
+        current=$(get_appimage_version)
+    else
+        current=$(get_installed_version)
+    fi
     current_rc=$?
     if [ "$current_rc" -eq 2 ]; then
         die "не удалось определить версию установленного пакета $PACKAGE_NAME"
@@ -740,14 +908,22 @@ main() {
 
     check_system
     fetch_release
-    select_rpm
+    if [ "$PACKAGE_FORMAT" = "appimage" ]; then
+        select_appimage
+    else
+        select_rpm
+    fi
 
     if [ "$MODE" = "check" ]; then
         run_check
         exit 0
     fi
 
-    run_install
+    if [ "$PACKAGE_FORMAT" = "appimage" ]; then
+        run_install_appimage
+    else
+        run_install
+    fi
 }
 
 main "$@"

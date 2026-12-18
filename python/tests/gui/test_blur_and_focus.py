@@ -531,3 +531,146 @@ def test_language_switch_preserves_recording_and_updates_error_message(monkeypat
         window.destroy()
         _pump(0.1)
         i18n.set_language(previous)
+
+
+def test_profile_selection_is_deferred_and_rapid_choices_are_coalesced():
+    stub = StubMain(blur=(True, "model ok"))
+    settings = _make(stub)
+    holder = {"settings": settings}
+    calls: list[str] = []
+
+    def set_profile(key):
+        calls.append(key)
+        stub.config.profile = key
+        # Имитируем синхронное обновление настроек из main.set_profile:
+        # при старом обработчике это ломало GTK внутри notify::selected.
+        holder["settings"].refresh()
+
+    stub.set_profile = set_profile
+    stub._busy = False
+    stub.config.camera = "cam-keep"
+    stub.config.audio_device = "mic-keep"
+    stub.config.blur_strength = 77
+    try:
+        started = time.monotonic()
+        settings.profile_dropdown.set_selected(0)
+        assert time.monotonic() - started < 1.0
+        assert calls == []
+        _pump(0.1)
+        assert calls == ["minimal"]
+        assert stub.config.profile == "minimal"
+        assert stub.config.camera == "cam-keep"
+        assert stub.config.audio_device == "mic-keep"
+        assert stub.config.blur_strength == 77
+
+        calls.clear()
+        settings.profile_dropdown.set_selected(2)
+        settings.profile_dropdown.set_selected(0)
+        settings.profile_dropdown.set_selected(1)
+        assert calls == []
+        _pump(0.1)
+        assert calls == ["standard"]
+        assert stub.config.profile == "standard"
+
+        calls.clear()
+        settings.profile_dropdown.set_selected(1)
+        _pump(0.1)
+        assert calls == []
+        assert stub.config.profile == "standard"
+    finally:
+        settings.destroy()
+        stub.destroy()
+        _pump(0.1)
+
+
+def test_main_window_queues_latest_profile_while_preview_is_switching(monkeypatch, tmp_path):
+    import types
+    import camera_recorder.config as config_module
+    from camera_recorder import i18n
+    from camera_recorder.camera.v4l2 import VideoMode
+    from camera_recorder.ui import main_window as main_window_module
+
+    previous = i18n.current_setting()
+    monkeypatch.setattr(config_module, "config_path", lambda: tmp_path / "config.json")
+    monkeypatch.setattr(main_window_module.MainWindow, "_setup_monitor", lambda self: None)
+    monkeypatch.setattr(
+        main_window_module.MainWindow, "_start_initial_tasks", lambda self, *args: False
+    )
+    created = []
+
+    class FakePreview:
+        def __init__(self, camera, plan, blur=None, on_error=None, on_frame=None):
+            self.plan = plan
+            self.actual_mode = types.SimpleNamespace(
+                width=plan.width,
+                height=plan.height,
+                fps=float(plan.capture_fps),
+                format=plan.format,
+            )
+            self.stopped = False
+            created.append(self)
+
+        def start(self):
+            pass
+
+        def paintable(self):
+            return None
+
+        def stop(self):
+            self.stopped = True
+
+    monkeypatch.setattr(main_window_module, "PreviewPipeline", FakePreview)
+    i18n.set_language("ru")
+    try:
+        Gtk.init()
+    except Exception:
+        pass
+    app = Gtk.Application(application_id="io.github.otetswoo.camerarecorder.pytest.profiles")
+    app.register(None)
+    config = Config()
+    config.camera = "cam"
+    config.profile = "standard"
+    config.audio_device = "mic-keep"
+    config.audio_enabled = True
+    config.blur_strength = 77
+    window = main_window_module.MainWindow(app, config)
+    window.present()
+    window.camera = CameraDevice(
+        id="cam",
+        name="Test Camera",
+        path="/dev/null",
+        modes=(
+            VideoMode(640, 360, 15),
+            VideoMode(640, 360, 30),
+            VideoMode(1280, 720, 30),
+            VideoMode(1920, 1080, 30),
+        ),
+    )
+    window.open_settings()
+    _pump(0.1)
+    try:
+        window.set_profile("minimal")
+        window.set_profile("high")
+        window.set_profile("standard")
+        assert window._busy is True
+        assert window._pending_profile == "standard"
+        _pump(1.2)
+        assert window._busy is False
+        assert window._pending_profile is None
+        assert window.config.profile == "standard"
+        assert window.plan is not None and window.plan.width == 1280
+        assert window.config.camera == "cam"
+        assert window.config.audio_device == "mic-keep"
+        assert window.config.audio_enabled is True
+        assert window.config.blur_strength == 77
+        assert window.settings_window is not None
+        assert window.settings_window.profile_dropdown.get_selected() == 1
+        assert len(created) >= 2
+    finally:
+        settings = getattr(window, "settings_window", None)
+        if settings is not None:
+            settings.destroy()
+        window._shutdown()
+        window.destroy()
+        _pump(0.1)
+        i18n.set_language(previous)

@@ -5,6 +5,8 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import pytest
+
 from camera_recorder import APP_ID, APP_NAME, PROJECT_URL, __version__
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -125,6 +127,7 @@ def test_packaging_uses_same_identifier():
     assert f"%{{appid}}.metainfo.xml" in spec_text
     assert "%{appid}-symbolic.svg" in spec_text
     assert "%{_datadir}/metainfo" in spec_text
+    assert "%{_datadir}/pixmaps/%{appid}.png" in spec_text
     assert "gtk4-update-icon-cache" in spec_text
     assert "--force --quiet --include-image-data" in spec_text
     assert "update-desktop-database" in spec_text
@@ -147,12 +150,13 @@ def test_packaging_uses_same_identifier():
     assert "$APPDIR/$APP_ID.desktop" in build_all
     assert "$APPDIR/$APP_ID.png" in build_all
     assert "usr/share/icons/hicolor" in build_all
+    assert 'usr/share/pixmaps/$APP_ID.png' in build_all
     build_flatpak = (ROOT / "python/scripts/build-flatpak.sh").read_text(encoding="utf-8")
     assert f"APP={APP_ID}" in build_flatpak
     assert f"/app/share/applications/{APP_ID}.desktop" in build_flatpak
     assert f"/app/share/metainfo/{APP_ID}.metainfo.xml" in build_flatpak
     assert "/app/share/icons/hicolor" in build_flatpak
-    assert __version__ == "0.3.1"
+    assert __version__ == "0.3.2"
 
 
 def test_legacy_id_absent_from_active_configuration():
@@ -233,7 +237,7 @@ def test_built_packages_include_desktop_and_icons(tmp_path):
         listing = subprocess.run(
             ["rpm", "-qpl", str(rpm)], capture_output=True, text=True, check=True
         ).stdout
-        for suffix in [*icon_suffixes, desktop_suffix]:
+        for suffix in [*icon_suffixes, desktop_suffix, f"pixmaps/{APP_ID}.png"]:
             assert f"/usr/share/{suffix}" in listing, (rpm.name, suffix)
         scripts = subprocess.run(
             ["rpm", "-qp", "--qf", "%{POSTIN}", str(rpm)],
@@ -248,7 +252,7 @@ def test_built_packages_include_desktop_and_icons(tmp_path):
         listing = subprocess.run(
             ["dpkg-deb", "-c", str(deb)], capture_output=True, text=True, check=True
         ).stdout
-        for suffix in [*icon_suffixes, desktop_suffix]:
+        for suffix in [*icon_suffixes, desktop_suffix, f"pixmaps/{APP_ID}.png"]:
             assert f"./usr/share/{suffix}" in listing, (deb.name, suffix)
     else:
         pytest.skip("DEB-артефакт не собран")
@@ -295,3 +299,80 @@ def test_built_packages_include_desktop_and_icons(tmp_path):
             assert suffix in listing, (flatpak.name, suffix)
     else:
         pytest.skip("Flatpak-артефакт не собран")
+
+def test_launcher_integrates_appimage_when_run_directly(tmp_path):
+    import os
+    from shutil import which
+
+    launcher = ROOT / "python" / "packaging" / "camera-recorder"
+    appdir = tmp_path / "AppDir"
+    share = appdir / "usr" / "share"
+    (share / "camera-recorder").mkdir(parents=True)
+    os.symlink(ROOT / "python" / "camera_recorder", share / "camera-recorder" / "camera_recorder")
+    (share / "applications").mkdir(parents=True)
+    shutil.copy(DATA / f"{APP_ID}.desktop", share / "applications" / f"{APP_ID}.desktop")
+    shutil.copytree(DATA / "icons" / "hicolor", share / "icons" / "hicolor")
+    appimage = tmp_path / "camera-recorder-0.3.2-x86_64.AppImage"
+    appimage.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    appimage.chmod(0o755)
+    home = tmp_path / "home"
+    xdg = tmp_path / "xdg"
+    stale_cache = xdg / "icons" / "hicolor" / "icon-theme.cache"
+    stale_cache.parent.mkdir(parents=True)
+    stale_cache.write_bytes(b"old-icon-cache-without-app")
+
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "XDG_DATA_HOME": str(xdg),
+        "APPDIR": str(appdir),
+        "APPIMAGE": str(appimage),
+        "XDG_DATA_DIRS": "",
+    }
+    env.pop("XDG_DATA_DIRS")
+    first = subprocess.run(
+        [str(launcher), "--version"], capture_output=True, text=True, check=False, env=env, timeout=60
+    )
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert f"Camera Recorder {__version__}" in first.stdout
+    desktop = xdg / "applications" / f"{APP_ID}.desktop"
+    assert desktop.is_file()
+    fields = _desktop_fields(desktop)
+    assert fields["Exec"] == f'"{appimage}"'
+    assert fields["Icon"] == APP_ID
+    assert fields["StartupWMClass"] == APP_ID
+    assert "TryExec" not in fields
+    if which("desktop-file-validate"):
+        result = subprocess.run(
+            ["desktop-file-validate", str(desktop)], capture_output=True, text=True, check=False
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+    for icon in (DATA / "icons" / "hicolor").rglob("*"):
+        if not icon.is_file():
+            continue
+        installed = xdg / "icons" / "hicolor" / icon.relative_to(DATA / "icons" / "hicolor")
+        assert installed.is_file(), installed
+        assert installed.read_bytes() == icon.read_bytes()
+    assert stale_cache.is_file()
+    assert APP_ID.encode() in stale_cache.read_bytes()
+
+    desktop_mtime = desktop.stat().st_mtime_ns
+    cache_mtime = stale_cache.stat().st_mtime_ns
+    second = subprocess.run(
+        [str(launcher), "--version"], capture_output=True, text=True, check=False, env=env, timeout=60
+    )
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert desktop.stat().st_mtime_ns == desktop_mtime
+    assert stale_cache.stat().st_mtime_ns == cache_mtime
+
+    plain_xdg = tmp_path / "xdg-plain"
+    plain_env = {
+        **env,
+        "XDG_DATA_HOME": str(plain_xdg),
+    }
+    plain_env.pop("APPIMAGE")
+    plain = subprocess.run(
+        [str(launcher), "--version"], capture_output=True, text=True, check=False, env=plain_env, timeout=60
+    )
+    assert plain.returncode == 0, plain.stdout + plain.stderr
+    assert not (plain_xdg / "applications" / f"{APP_ID}.desktop").exists()

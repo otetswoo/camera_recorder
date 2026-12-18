@@ -11,6 +11,12 @@
 со следующих релизов используется тег `vMAJOR.MINOR.PATCH`; исторический тег `0.3.0`
 сохранён без изменений.
 
+### 0.3.2 — 2026-12-18
+
+- Исправлено зависание окна настроек при выборе профиля Minimal/Standard/High: обновление `Gtk.DropDown` вынесено из синхронного обработчика `notify::selected`, быстрые последовательные выборы объединяются до последнего запроса; параметры камеры, микрофона и другие независимые настройки сохраняются.
+- Добавлена пользовательская интеграция AppImage в `install.sh` (`--appimage`): установка в `~/.local/share/camera-recorder`, ярлык в меню приложений, иконки hicolor, обновление без root и очистка устаревших ресурсов.
+- Усилена проверка кэша иконок hicolor в RPM и обновлён запуск AppImage через `XDG_DATA_DIRS`; исправление иконки проверено на уровне desktop-файла, Application ID и GTK.
+
 ### 0.3.1 — 2026-12-18
 
 - Добавлена локализация интерфейса на русский и английский языки (ru/en); язык интерфейса определяется автоматически, может быть выбран в настройках и сохраняется в `config.json` (поле `language`).
@@ -111,6 +117,12 @@
 All notable user-visible changes to Camera Recorder are documented here. Versions follow
 [Semantic Versioning](https://semver.org/). Starting with subsequent releases, Git tags use
 the `vMAJOR.MINOR.PATCH` format; the historical `0.3.0` tag is preserved unchanged.
+
+### 0.3.2 — 2026-12-18
+
+- Fixed the settings-window freeze when selecting Minimal/Standard/High profiles: `Gtk.DropDown` updates are moved out of the synchronous `notify::selected` handler and rapid selections are coalesced to the latest request; camera, microphone and other independent settings are preserved.
+- Added user-level AppImage integration to `install.sh` (`--appimage`): installation into `~/.local/share/camera-recorder`, an applications-menu entry, hicolor icons, rootless updates and stale resource cleanup.
+- Strengthened hicolor cache verification in the RPM and updated AppImage startup through `XDG_DATA_DIRS`; icon handling was verified at desktop-file, Application ID and GTK level.
 
 ### 0.3.1 — 2026-12-18
 

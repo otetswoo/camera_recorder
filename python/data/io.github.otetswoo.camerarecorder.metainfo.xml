@@ -47,6 +47,11 @@
     <control>pointing</control>
   </supports>
   <releases>
+    <release version="0.3.2" date="2026-12-18">
+      <description>
+        <p>Исправлено зависание при выборе профиля записи и улучшена интеграция иконок и AppImage.</p>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-18">
       <description>
         <p>Russian and English interface localization with automatic language detection and language selection in settings.</p>

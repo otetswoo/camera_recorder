@@ -3,7 +3,7 @@ set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PROJECT=$(dirname "$ROOT")
-VERSION=0.3.1
+VERSION=0.3.2
 APP_ID=io.github.otetswoo.camerarecorder
 LEGACY_APP_ID=org.camera_recorder.CameraRecorder
 BUILD="$PROJECT/build/python-$VERSION"
@@ -60,6 +60,8 @@ install -m644 "$ROOT/data/$APP_ID.desktop" \
 install -m644 "$ROOT/data/$APP_ID.metainfo.xml" \
     "$DEBROOT/usr/share/metainfo/$APP_ID.metainfo.xml"
 cp -a "$ROOT/data/icons/hicolor/." "$DEBROOT/usr/share/icons/hicolor/"
+install -d "$DEBROOT/usr/share/pixmaps"
+ln -s "../icons/hicolor/256x256/apps/$APP_ID.png" "$DEBROOT/usr/share/pixmaps/$APP_ID.png"
 cp "$ROOT/packaging/deb/control" "$DEBROOT/DEBIAN/control"
 cat > "$DEBROOT/DEBIAN/postinst" <<EOF
 #!/bin/sh

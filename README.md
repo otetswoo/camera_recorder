@@ -10,7 +10,7 @@
 
 **Camera Recorder** — приложение для предпросмотра веб-камеры и записи видео со звуком в Linux.
 
-Текущая версия исходников — **0.3.1**. Репозиторий проекта: <https://github.com/otetswoo/camera_recorder>.
+Текущая версия исходников — **0.3.2**. Репозиторий проекта: <https://github.com/otetswoo/camera_recorder>.
 
 ### 2. Краткое описание
 
@@ -98,7 +98,7 @@ PYTHONPATH=python python3 -m camera_recorder --self-test --test-source --seconds
 
 #### Установка и обновление из GitHub Releases (ALT Linux)
 
-В ALT Linux скрипт `install.sh` из ветки `main` скачивает RPM из последнего опубликованного GitHub Release, проверяет его и устанавливает через EPM. Установщик — отдельный скрипт; он не входит в официальный каталог EPM Play и не требует его.
+В ALT Linux скрипт `install.sh` из ветки `main` скачивает RPM из последнего опубликованного GitHub Release, проверяет его и устанавливает через EPM. Для установки AppImage в домашний каталог пользователя без root с ярлыком в меню приложений и иконками hicolor используйте `curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/install.sh | bash -s -- --appimage`. Установщик — отдельный скрипт; он не входит в официальный каталог EPM Play и не требует его.
 
 Установка или обновление одной командой:
 
@@ -136,21 +136,21 @@ sudo apt-get install python3 python3-module-pygobject3 libgtk4 libgtk4-gir \
   gst-plugins-good1.0 gst-plugins-bad1.0 gst-plugins-ugly1.0 gst-libav gst-plugin-gtk4
 ```
 
-Для размытия фона дополнительно установите `python3-module-numpy` и `python3-module-opencv`. RPM-пакет 0.3.1 объявляет эти зависимости, включает полный набор иконок hicolor (PNG 16/24/32/48/64/128/256 и масштабируемые SVG) и обновляет кэш иконок и базу desktop-файлов при установке и удалении.
+Для размытия фона дополнительно установите `python3-module-numpy` и `python3-module-opencv`. RPM-пакет 0.3.2 объявляет эти зависимости, включает полный набор иконок hicolor (PNG 16/24/32/48/64/128/256 и масштабируемые SVG) и обновляет кэш иконок и базу desktop-файлов при установке и удалении.
 
 Для Debian/Ubuntu установите перечисленные выше зависимости Python, GTK4 и GStreamer; для более быстрого предпросмотра установите `gstreamer1.0-gtk4`, а для размытия фона — `python3-numpy` и `python3-opencv`. Загруженный или локально собранный `.deb` устанавливайте через `apt` или `dpkg` с правами администратора. Пакет `.deb` рассчитан на указанные базовые зависимости и плагины GStreamer и не требует пакетов рабочего стола GNOME или KDE; в данной тестовой среде он не проверялся на Debian/Ubuntu.
 
 Чтобы установить Flatpak-пакет из релиза или локальной сборки для текущего пользователя:
 
 ```sh
-flatpak install --user dist/camera-recorder-0.3.1.flatpak
+flatpak install --user dist/camera-recorder-0.3.2.flatpak
 ```
 
 AppImage можно сделать исполняемым и запустить напрямую:
 
 ```sh
-chmod +x camera-recorder-0.3.1-x86_64.AppImage
-./camera-recorder-0.3.1-x86_64.AppImage
+chmod +x camera-recorder-0.3.2-x86_64.AppImage
+./camera-recorder-0.3.2-x86_64.AppImage
 ```
 
 AppImage **не является полностью автономным**: он использует системный стек Python, PyGObject/GIR, GTK4 и GStreamer. Необходимые системные зависимости должны быть установлены на целевой машине; на минимальной системе без GTK4 используйте RPM, DEB или Flatpak.
@@ -203,7 +203,7 @@ DEB и AppImage включают необязательный каталог ven
 ./python/scripts/build-flatpak.sh
 ```
 
-Скрипту нужны `flatpak` и runtime `org.gnome.Platform//48`; результат — `dist/camera-recorder-0.3.1.flatpak`. Sandbox Flatpak использует Wayland с резервным X11, сокет PulseAudio для микрофона, `--device=all` для V4L2 `/dev/video*` (отдельного V4L2-разрешения Flatpak нет) и `--filesystem=xdg-videos`. Camera Portal не используется GStreamer `v4l2src`; без `--device=all` или рабочего портала камера недоступна, и приложение сообщает об ошибке, а не завершается аварийно.
+Скрипту нужны `flatpak` и runtime `org.gnome.Platform//48`; результат — `dist/camera-recorder-0.3.2.flatpak`. Sandbox Flatpak использует Wayland с резервным X11, сокет PulseAudio для микрофона, `--device=all` для V4L2 `/dev/video*` (отдельного V4L2-разрешения Flatpak нет) и `--filesystem=xdg-videos`. Camera Portal не используется GStreamer `v4l2src`; без `--device=all` или рабочего портала камера недоступна, и приложение сообщает об ошибке, а не завершается аварийно.
 
 Для проверки исходников:
 
@@ -310,7 +310,7 @@ CI выполняет проверку синтаксиса, проверку с
 
 **Camera Recorder** — a webcam preview and video recording application for Linux.
 
-The current source version is **0.3.1**. Project repository: <https://github.com/otetswoo/camera_recorder>.
+The current source version is **0.3.2**. Project repository: <https://github.com/otetswoo/camera_recorder>.
 
 ### 2. Short description
 
@@ -436,21 +436,21 @@ sudo apt-get install python3 python3-module-pygobject3 libgtk4 libgtk4-gir \
   gst-plugins-good1.0 gst-plugins-bad1.0 gst-plugins-ugly1.0 gst-libav gst-plugin-gtk4
 ```
 
-For background blur, also install `python3-module-numpy` and `python3-module-opencv`. The 0.3.1 RPM declares these dependencies, includes the full hicolor icon set (PNG 16/24/32/48/64/128/256 and scalable SVG) and updates the icon cache and desktop database on installation and removal.
+For background blur, also install `python3-module-numpy` and `python3-module-opencv`. The 0.3.2 RPM declares these dependencies, includes the full hicolor icon set (PNG 16/24/32/48/64/128/256 and scalable SVG) and updates the icon cache and desktop database on installation and removal.
 
 For Debian/Ubuntu, install the Python, GTK4 and GStreamer dependencies listed above; install `gstreamer1.0-gtk4` for the faster preview path and `python3-numpy`/`python3-opencv` if you want background blur. Install the downloaded or locally built `.deb` with `apt` or `dpkg` using administrator rights. The `.deb` package targets these base/GStreamer dependencies and does not require a GNOME or KDE desktop package; it has not been verified on a Debian/Ubuntu system in this test environment.
 
 To install the Flatpak bundle from the release or a local build for the current user:
 
 ```sh
-flatpak install --user dist/camera-recorder-0.3.1.flatpak
+flatpak install --user dist/camera-recorder-0.3.2.flatpak
 ```
 
 An AppImage can be made executable and started directly:
 
 ```sh
-chmod +x camera-recorder-0.3.1-x86_64.AppImage
-./camera-recorder-0.3.1-x86_64.AppImage
+chmod +x camera-recorder-0.3.2-x86_64.AppImage
+./camera-recorder-0.3.2-x86_64.AppImage
 ```
 
 The AppImage is **not fully self-contained**: it uses the system Python, PyGObject/GIR typelibs, GTK4 and GStreamer stack. The required system dependencies must be installed on the target machine; on a minimal system without GTK4, use the RPM, DEB or Flatpak instead.
@@ -503,7 +503,7 @@ To build Flatpak:
 ./python/scripts/build-flatpak.sh
 ```
 
-The script needs `flatpak` and the `org.gnome.Platform//48` runtime and writes `dist/camera-recorder-0.3.1.flatpak`. The Flatpak sandbox uses Wayland with X11 fallback, the PulseAudio socket for the microphone, `--device=all` for V4L2 `/dev/video*` (Flatpak has no separate V4L2 permission) and `--filesystem=xdg-videos`. Camera portal access is not used by GStreamer `v4l2src`; without `--device=all` or a working portal, camera access is unavailable and the application reports an error instead of crashing.
+The script needs `flatpak` and the `org.gnome.Platform//48` runtime and writes `dist/camera-recorder-0.3.2.flatpak`. The Flatpak sandbox uses Wayland with X11 fallback, the PulseAudio socket for the microphone, `--device=all` for V4L2 `/dev/video*` (Flatpak has no separate V4L2 permission) and `--filesystem=xdg-videos`. Camera portal access is not used by GStreamer `v4l2src`; without `--device=all` or a working portal, camera access is unavailable and the application reports an error instead of crashing.
 
 To check the source tree:
 

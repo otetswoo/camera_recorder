@@ -1,7 +1,7 @@
 %global appid io.github.otetswoo.camerarecorder
 
 Name:           camera-recorder
-Version:        0.3.1
+Version:        0.3.2
 Release:        alt1
 Summary:        Запись видео с веб-камеры
 License:        GPL-3.0-only
@@ -49,6 +49,8 @@ install -Dm644 data/%{appid}.desktop %{buildroot}%{_datadir}/applications/%{appi
 install -Dm644 data/%{appid}.metainfo.xml %{buildroot}%{_datadir}/metainfo/%{appid}.metainfo.xml
 install -d %{buildroot}%{_datadir}/icons/hicolor
 cp -a data/icons/hicolor/. %{buildroot}%{_datadir}/icons/hicolor/
+install -d %{buildroot}%{_datadir}/pixmaps
+ln -s ../icons/hicolor/256x256/apps/%{appid}.png %{buildroot}%{_datadir}/pixmaps/%{appid}.png
 
 %files
 %{_bindir}/camera-recorder
@@ -58,6 +60,7 @@ cp -a data/icons/hicolor/. %{buildroot}%{_datadir}/icons/hicolor/
 %{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
 %{_datadir}/icons/hicolor/symbolic/apps/%{appid}-symbolic.svg
 %{_datadir}/icons/hicolor/*/apps/%{appid}.png
+%{_datadir}/pixmaps/%{appid}.png
 
 %post
 # Однократная миграция ресурсов прежнего Application ID.
@@ -69,6 +72,9 @@ if [ -x %{_bindir}/gtk4-update-icon-cache ]; then
     %{_bindir}/gtk4-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || rm -f %{_datadir}/icons/hicolor/icon-theme.cache
 elif [ -x %{_bindir}/gtk-update-icon-cache ]; then
     %{_bindir}/gtk-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || rm -f %{_datadir}/icons/hicolor/icon-theme.cache
+fi
+if [ -f %{_datadir}/icons/hicolor/icon-theme.cache ] && ! grep -a -q '%{appid}' %{_datadir}/icons/hicolor/icon-theme.cache; then
+    rm -f %{_datadir}/icons/hicolor/icon-theme.cache
 fi
 if [ -x %{_bindir}/update-desktop-database ]; then
     %{_bindir}/update-desktop-database -q %{_datadir}/applications >/dev/null 2>&1 || :
@@ -85,6 +91,10 @@ if [ -x %{_bindir}/update-desktop-database ]; then
 fi
 
 %changelog
+* Fri Dec 18 2026 Vladimir Kalyuzhin 0.3.2-alt1
+- Исправлено зависание при выборе профиля в окне настроек: обновление DropDown вынесено из notify::selected, быстрые выборы объединяются до последнего
+- Добавлена пользовательская интеграция AppImage в install.sh (ярлык, иконки hicolor, SHA-256, обновление без root)
+- Усилена проверка кэша иконок hicolor в RPM; локатор приложения и AppRun используют XDG_DATA_DIRS
 * Fri Dec 18 2026 Vladimir Kalyuzhin 0.3.1-alt1
 - Локализация интерфейса на русский и английский языки (ru/en), автоопределение языка и выбор языка в настройках
 * Wed Dec 16 2026 Vladimir Kalyuzhin 0.3.0-alt5

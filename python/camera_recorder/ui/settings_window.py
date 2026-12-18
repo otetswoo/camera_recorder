@@ -57,6 +57,8 @@ class SettingsWindow(Gtk.Window):
         self._rates: list[int] = []
         self._folder_dialog = None
         self._custom_dialog = None
+        self._pending_profile_key: str | None = None
+        self._profile_idle_id = 0
 
         # Окно использует системные декорации GNOME: собственные кнопки
         # закрытия и Gtk.HeaderBar не создаются, поэтому дублирования
@@ -312,6 +314,10 @@ class SettingsWindow(Gtk.Window):
 
     def _on_destroy(self, *_args) -> None:
         self._disposed = True
+        self._pending_profile_key = None
+        if self._profile_idle_id:
+            GLib.source_remove(self._profile_idle_id)
+            self._profile_idle_id = 0
         listener = getattr(self, "_language_listener", None)
         if listener is not None:
             unregister_listener(listener)
@@ -412,15 +418,26 @@ class SettingsWindow(Gtk.Window):
                     status += _('; автофокус включён — ручная регулировка недоступна')
                 self.focus_status.set_text(status)
 
-            self.profile_dropdown.set_model(
-                Gtk.StringList.new([profile_title(key) for key in PROFILE_ORDER])
+            profile_labels = [profile_title(key) for key in PROFILE_ORDER]
+            profile_model = self.profile_dropdown.get_model()
+            current_labels = (
+                [
+                    profile_model.get_string(i)
+                    for i in range(profile_model.get_n_items())
+                ]
+                if profile_model is not None
+                else []
             )
+            if current_labels != profile_labels:
+                self.profile_dropdown.set_model(Gtk.StringList.new(profile_labels))
+            pending_profile = getattr(main, "_pending_profile", None)
+            displayed_profile = normalize_profile(pending_profile or config.profile)
             try:
-                self.profile_dropdown.set_selected(
-                    PROFILE_ORDER.index(normalize_profile(config.profile))
-                )
+                profile_index = PROFILE_ORDER.index(displayed_profile)
             except ValueError:
-                self.profile_dropdown.set_selected(1)
+                profile_index = 1
+            if self.profile_dropdown.get_selected() != profile_index:
+                self.profile_dropdown.set_selected(profile_index)
             self._refresh_mode_label()
             self._refresh_camera_modes()
             self._refresh_compatibility(config)
@@ -718,9 +735,28 @@ class SettingsWindow(Gtk.Window):
         if self._updating or self._disposed:
             return
         index = widget.get_selected()
-        if 0 <= index < len(PROFILE_ORDER):
-            self.main.set_profile(PROFILE_ORDER[index])
+        if not (0 <= index < len(PROFILE_ORDER)):
+            return
+        # Не меняем модель и состояние того же Gtk.DropDown внутри его
+        # notify::selected: это приводит к блокировке GTK main loop.
+        self._pending_profile_key = PROFILE_ORDER[index]
+        if not self._profile_idle_id:
+            self._profile_idle_id = GLib.idle_add(self._apply_pending_profile)
+
+    def _apply_pending_profile(self) -> bool:
+        self._profile_idle_id = 0
+        key = self._pending_profile_key
+        self._pending_profile_key = None
+        if self._disposed or key is None:
+            return False
+        setter = getattr(self.main, "set_profile", None)
+        if callable(setter):
+            setter(key)
+        else:
+            self.main.config.profile = key
+        if not getattr(self.main, "_busy", False):
             self.refresh()
+        return False
 
     def _on_resolution(self, widget: Gtk.DropDown, _param) -> None:
         if self._updating or self._disposed:
