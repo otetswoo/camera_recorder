@@ -23,6 +23,7 @@ class MinimalPanel(Gtk.Box):
         self.set_margin_start(20)
         self.set_margin_top(20)
 
+        self._recording = False
         self.record = record_button()
         self.record.connect("clicked", lambda _button: on_record())
         self.append(self.record)
@@ -44,6 +45,7 @@ class MinimalPanel(Gtk.Box):
         self.append(self.exit)
 
     def set_recording(self, recording: bool, elapsed: float = 0.0) -> None:
+        self._recording = bool(recording)
         self.indicator.set_visible(recording)
         if recording:
             self.record.add_css_class("recording")
@@ -52,6 +54,13 @@ class MinimalPanel(Gtk.Box):
         else:
             self.record.remove_css_class("recording")
             self.record.set_label("●")
+            self.record.set_tooltip_text(_('Начать запись'))
+
+    def retranslate(self) -> None:
+        self.exit.set_tooltip_text(_('Выйти из минималистичного режима (Esc)'))
+        if self._recording:
+            self.record.set_tooltip_text(_('Остановить запись'))
+        else:
             self.record.set_tooltip_text(_('Начать запись'))
 
     def set_audio_state(self, state: str, tooltip: str) -> None:

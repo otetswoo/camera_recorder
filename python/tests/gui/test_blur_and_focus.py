@@ -73,8 +73,11 @@ class StubMain(Gtk.Window):
         self.calls.append(("blur-quality", value))
 
     def set_language_setting(self, value):
+        from camera_recorder import i18n
+
         self.calls.append(("language", value))
         self.config.language = value
+        i18n.set_language(value)
 
     def set_focus_auto(self, value):
         self.calls.append(("auto", value))
@@ -318,7 +321,10 @@ def test_language_interface_and_english_layout():
             assert settings.get_title() == "Settings"
             assert settings.language_hint.get_wrap() is True
             assert settings.language_hint.get_text() == (
-                "Changing the language takes effect after restarting the application."
+                "Language changes apply immediately."
+            )
+            assert settings.language_effective_label.get_text() == (
+                "Effective language: English"
             )
             language_model = settings.language_dropdown.get_model()
             language_labels = [
@@ -350,5 +356,178 @@ def test_language_interface_and_english_layout():
             _pump(0.1)
     finally:
         stub.destroy()
+        _pump(0.1)
+        i18n.set_language(previous)
+
+
+def _all_labels(root):
+    labels = []
+
+    def walk(widget):
+        if isinstance(widget, Gtk.Label):
+            labels.append(widget.get_text())
+        child = widget.get_first_child()
+        while child is not None:
+            walk(child)
+            child = child.get_next_sibling()
+
+    walk(root)
+    return labels
+
+
+def test_language_is_first_setting_and_switches_immediately(monkeypatch):
+    from camera_recorder import i18n
+
+    previous = i18n.current_setting()
+    monkeypatch.setattr(i18n, "_locale_from_system", lambda: ["ru_RU.UTF-8"])
+    i18n.set_language("ru")
+    stub = StubMain(blur=(True, "model ok"))
+    stub.config.camera = "cam-save"
+    stub.config.profile = "high"
+    stub.config.audio_codec = "opus"
+    stub.config.audio_bitrate_kbps = 96
+    stub.config.blur_strength = 77
+    settings = _make(stub)
+    try:
+        # Первая строка настроек — выбор языка.
+        labels_order = _all_labels(settings.get_child())
+        assert labels_order[0] == "Язык интерфейса"
+        assert labels_order.index("Язык интерфейса") < labels_order.index("Камера")
+        assert settings.language_dropdown.get_selected() == 0
+        assert settings.language_effective_label.get_text() == "Фактический язык: Русский"
+
+        # ru -> en без перезапуска и пересоздания окна.
+        settings.language_dropdown.set_selected(2)
+        _pump(0.15)
+        assert settings.get_title() == "Settings"
+        assert settings.language_hint.get_text() == "Language changes apply immediately."
+        assert settings.language_effective_label.get_text() == "Effective language: English"
+        labels = _all_labels(settings)
+        assert "Interface language" in labels and "Camera" in labels and "Recording" in labels
+        profile_model = settings.profile_dropdown.get_model()
+        assert [
+            profile_model.get_string(i) for i in range(profile_model.get_n_items())
+        ] == ["Minimal", "Standard", "High quality"]
+        model = settings.language_dropdown.get_model()
+        assert [model.get_string(i) for i in range(model.get_n_items())] == [
+            "Automatic", "Russian", "English"
+        ]
+        assert stub.config.language == "en"
+
+        # en -> ru без перезапуска.
+        settings.language_dropdown.set_selected(1)
+        _pump(0.15)
+        assert settings.get_title() == "Настройки"
+        assert settings.language_effective_label.get_text() == "Фактический язык: Русский"
+        labels = _all_labels(settings)
+        assert "Язык интерфейса" in labels and "Камера" in labels and "Запись" in labels
+        assert stub.config.language == "ru"
+
+        # Автоматический режим сообщает фактически выбранный язык.
+        settings.language_dropdown.set_selected(0)
+        _pump(0.15)
+        assert stub.config.language == "auto"
+        assert settings.language_effective_label.get_text() == "Фактический язык: Русский"
+
+        # Остальные настройки не потеряны.
+        assert stub.config.camera == "cam-save"
+        assert stub.config.profile == "high"
+        assert stub.config.audio_codec == "opus"
+        assert stub.config.audio_bitrate_kbps == 96
+        assert stub.config.blur_strength == 77
+    finally:
+        settings.destroy()
+        stub.destroy()
+        _pump(0.1)
+        i18n.set_language(previous)
+
+
+def _iter_widgets(root):
+    yield root
+    child = root.get_first_child()
+    while child is not None:
+        yield from _iter_widgets(child)
+        child = child.get_next_sibling()
+
+
+def test_language_switch_preserves_recording_and_updates_error_message(monkeypatch, tmp_path):
+    import camera_recorder.config as config_module
+    from camera_recorder import i18n
+    from camera_recorder.ui import main_window as main_window_module
+
+    previous = i18n.current_setting()
+    monkeypatch.setattr(config_module, "config_path", lambda: tmp_path / "config.json")
+    monkeypatch.setattr(main_window_module.MainWindow, "_setup_monitor", lambda self: None)
+    monkeypatch.setattr(
+        main_window_module.MainWindow, "_start_initial_tasks", lambda self, *args: False
+    )
+    monkeypatch.setattr(i18n, "_locale_from_system", lambda: ["ru_RU.UTF-8"])
+    i18n.set_language("ru")
+    try:
+        Gtk.init()
+    except Exception:
+        pass
+    app = Gtk.Application(application_id="io.github.otetswoo.camerarecorder.pytest")
+    app.register(None)
+    config = Config()
+    config.language = "ru"
+    config.camera = "cam-save"
+    config.profile = "high"
+    config.audio_codec = "aac"
+    config.audio_bitrate_kbps = 96
+    config.blur_strength = 77
+    window = main_window_module.MainWindow(app, config)
+    window.present()
+    _pump(0.1)
+    try:
+        window._recording = True
+
+        class FakeRecorder:
+            elapsed = 1.0
+            part_path = None
+
+        recorder = FakeRecorder()
+        window.recorder = recorder
+        window.show_message(i18n._("Не удалось получить список камер: {}").format("busy"), error=True)
+        window.open_settings()
+        _pump(0.1)
+        settings = window.settings_window
+        assert settings is not None
+
+        window.set_language_setting("en")
+        _pump(0.1)
+        assert window.recorder is recorder
+        assert window._recording is True
+        assert window.status_label.get_text() == "Failed to get camera list: busy"
+        assert "error" in window.status_label.get_css_classes()
+        assert window.record_button.get_tooltip_text() == "Stop recording"
+        assert settings.get_title() == "Settings"
+        assert settings.language_effective_label.get_text() == "Effective language: English"
+        assert window.settings_window is settings
+        assert window.config.language == "en"
+        assert window.config.camera == "cam-save"
+        assert window.config.profile == "high"
+        assert window.config.audio_codec == "aac"
+        assert window.config.audio_bitrate_kbps == 96
+        assert window.config.blur_strength == 77
+
+        window.set_language_setting("ru")
+        _pump(0.1)
+        assert window.recorder is recorder
+        assert window._recording is True
+        assert window.status_label.get_text() == "Не удалось получить список камер: busy"
+        assert settings.get_title() == "Настройки"
+        assert window.config.language == "ru"
+        assert window.config.camera == "cam-save"
+        assert window.config.profile == "high"
+        assert window.config.audio_codec == "aac"
+        assert window.config.audio_bitrate_kbps == 96
+        assert window.config.blur_strength == 77
+    finally:
+        settings = getattr(window, "settings_window", None)
+        if settings is not None:
+            settings.destroy()
+        window._shutdown()
+        window.destroy()
         _pump(0.1)
         i18n.set_language(previous)

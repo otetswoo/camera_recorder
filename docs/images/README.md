@@ -2,7 +2,12 @@
 
 ## Русский
 
-Реальных скриншотов интерфейса в репозитории пока нет. В этот каталог следует добавлять только настоящие изображения работающего приложения Camera Recorder.
+В каталоге размещены реальные скриншоты работающего приложения Camera Recorder:
+
+- `camera-recorder-main.png` — главное окно программы;
+- `camera-recorder-settings.png` — окно настроек.
+
+В этот каталог следует добавлять только настоящие изображения работающего приложения Camera Recorder.
 
 Правила:
 
@@ -14,7 +19,12 @@
 
 ## English
 
-There are no real interface screenshots in the repository yet. Add only actual images of the running Camera Recorder application to this directory.
+This directory contains real screenshots of the running Camera Recorder application:
+
+- `camera-recorder-main.png` — the main application window;
+- `camera-recorder-settings.png` — the settings window.
+
+Add only actual images of the running Camera Recorder application to this directory.
 
 Rules:
 

@@ -14,6 +14,9 @@
 ### 0.3.1 — 2026-12-18
 
 - Добавлена локализация интерфейса на русский и английский языки (ru/en); язык интерфейса определяется автоматически, может быть выбран в настройках и сохраняется в `config.json` (поле `language`).
+- Язык переключается сразу во всех окнах и динамических сообщениях без перезапуска; при переключении во время записи GStreamer pipeline, камера, микрофон и параметры записи не затрагиваются.
+- Настройка языка размещена первой строкой окна настроек; в автоматическом режиме показывается фактически используемый язык.
+- Иконки приложения дополнены PNG 16×16, 24×24 и 32×32; RPM обновляет кэш hicolor в скриптах установки и при сбое обновления удаляет устаревший кэш, чтобы GTK заново просканировал установленные иконки.
 
 ### 0.3.0 — 2026-12-16
 
@@ -112,6 +115,9 @@ the `vMAJOR.MINOR.PATCH` format; the historical `0.3.0` tag is preserved unchang
 ### 0.3.1 — 2026-12-18
 
 - Added Russian and English interface localization (ru/en); the interface language is detected automatically, can be selected in settings and is saved to `config.json` (the `language` field).
+- The language switches immediately in all windows and dynamic messages without a restart; switching during recording does not touch the GStreamer pipeline, camera, microphone or recording settings.
+- The language setting is the first row of the settings window; in automatic mode the effective language is displayed.
+- App icons now include 16×16, 24×24 and 32×32 PNGs; the RPM refreshes the hicolor cache in its install scripts and removes a stale cache if refresh fails so GTK rescans installed icons.
 
 ### 0.3.0 — 2026-12-16
 

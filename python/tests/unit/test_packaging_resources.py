@@ -59,12 +59,15 @@ def test_icon_assets_exist_for_required_locations():
     svg = base / "scalable" / "apps" / f"{APP_ID}.svg"
     assert svg.is_file() and svg.stat().st_size > 100
     assert "<svg" in svg.read_text(encoding="utf-8")
-    png = base / "256x256" / "apps" / f"{APP_ID}.png"
-    assert png.is_file() and png.stat().st_size > 100
-    assert png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
-    for size in (48, 64, 128):
-        extra = base / f"{size}x{size}" / "apps" / f"{APP_ID}.png"
-        assert extra.is_file() and extra.stat().st_size > 100
+    import struct
+
+    for size in (16, 24, 32, 48, 64, 128, 256):
+        png = base / f"{size}x{size}" / "apps" / f"{APP_ID}.png"
+        assert png.is_file() and png.stat().st_size > 100
+        data = png.read_bytes()
+        assert data.startswith(b"\x89PNG\r\n\x1a\n")
+        assert struct.unpack(">II", data[16:24]) == (size, size)
+    assert "<svg" in svg.read_text(encoding="utf-8")
     symbolic = base / "symbolic" / "apps" / f"{APP_ID}-symbolic.svg"
     assert symbolic.is_file() and symbolic.stat().st_size > 50
     assert "currentColor" in symbolic.read_text(encoding="utf-8")
@@ -207,3 +210,88 @@ def test_no_separate_stream_info_window():
     assert "set_size_request" not in main_window
     assert "fit_window_size" not in main_window
     assert "MIN_WINDOW_WIDTH" not in main_window
+
+
+def test_built_packages_include_desktop_and_icons(tmp_path):
+    import os
+    import subprocess
+    from shutil import which
+
+    dist = ROOT / "dist"
+    rpm = dist / f"camera-recorder-{__version__}-alt1.x86_64.rpm"
+    deb = dist / f"camera-recorder_{__version__}_amd64.deb"
+    appimage = dist / f"camera-recorder-{__version__}-x86_64.AppImage"
+    flatpak = dist / f"camera-recorder-{__version__}.flatpak"
+    sizes = (16, 24, 32, 48, 64, 128, 256)
+    icon_suffixes = [f"icons/hicolor/{s}x{s}/apps/{APP_ID}.png" for s in sizes] + [
+        f"icons/hicolor/scalable/apps/{APP_ID}.svg",
+        f"icons/hicolor/symbolic/apps/{APP_ID}-symbolic.svg",
+    ]
+    desktop_suffix = f"applications/{APP_ID}.desktop"
+
+    if rpm.is_file() and which("rpm"):
+        listing = subprocess.run(
+            ["rpm", "-qpl", str(rpm)], capture_output=True, text=True, check=True
+        ).stdout
+        for suffix in [*icon_suffixes, desktop_suffix]:
+            assert f"/usr/share/{suffix}" in listing, (rpm.name, suffix)
+        scripts = subprocess.run(
+            ["rpm", "-qp", "--qf", "%{POSTIN}", str(rpm)],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        assert "icon-theme.cache" in scripts
+        assert "--include-image-data" in scripts
+    else:
+        pytest.skip("RPM-артефакт не собран")
+
+    if deb.is_file() and which("dpkg-deb"):
+        listing = subprocess.run(
+            ["dpkg-deb", "-c", str(deb)], capture_output=True, text=True, check=True
+        ).stdout
+        for suffix in [*icon_suffixes, desktop_suffix]:
+            assert f"./usr/share/{suffix}" in listing, (deb.name, suffix)
+    else:
+        pytest.skip("DEB-артефакт не собран")
+
+    if appimage.is_file():
+        subprocess.run(
+            [str(appimage), "--appimage-extract"],
+            cwd=tmp_path,
+            env={**os.environ, "APPIMAGE_EXTRACT_AND_RUN": "1", "HOME": str(tmp_path)},
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=180,
+        )
+        root = tmp_path / "squashfs-root"
+        assert (root / f"{APP_ID}.desktop").is_file()
+        assert (root / f"{APP_ID}.png").is_file()
+        assert (root / ".DirIcon").exists()
+        for suffix in icon_suffixes:
+            assert (root / "usr/share" / suffix).is_file(), suffix
+    else:
+        pytest.skip("AppImage-артефакт не собран")
+
+    if flatpak.is_file() and which("ostree") and which("flatpak"):
+        repo = tmp_path / "flatpak-repo"
+        repo.mkdir()
+        subprocess.run(
+            ["ostree", f"--repo={repo}", "init", "--mode=archive-z2"],
+            capture_output=True, text=True, check=True,
+        )
+        subprocess.run(
+            ["flatpak", "build-import-bundle", str(repo), str(flatpak)],
+            capture_output=True, text=True, check=True, timeout=180,
+        )
+        ref = subprocess.run(
+            ["ostree", f"--repo={repo}", "refs"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip().splitlines()[0]
+        listing = subprocess.run(
+            ["ostree", f"--repo={repo}", "ls", "-R", ref],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        for suffix in [*icon_suffixes, desktop_suffix]:
+            assert suffix in listing, (flatpak.name, suffix)
+    else:
+        pytest.skip("Flatpak-артефакт не собран")

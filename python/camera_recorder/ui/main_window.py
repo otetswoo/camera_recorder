@@ -1,7 +1,14 @@
 """Главное окно Camera Recorder."""
 
 from __future__ import annotations
-from ..i18n import _, normalize_language, set_language
+from ..i18n import (
+    _,
+    normalize_language,
+    register_listener,
+    render_message,
+    set_language,
+    unregister_listener,
+)
 
 import logging
 import threading
@@ -87,6 +94,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._timer_id = 0
         self._size_id = 0
         self._status_token = 0
+        self._status_timeout_id = 0
+        self._status_message = None
         self._level_smoothed = 0.0
         self._last_peak_db = -60.0
         self._level_updated_at = 0.0
@@ -120,6 +129,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.add_css_class("camera-window")
         install_css()
         self._build_ui()
+        self._language_listener = self._retranslate_ui
+        register_listener(self._language_listener)
         self.connect("close-request", self._on_close)
         self._setup_monitor()
 
@@ -1632,12 +1643,45 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def set_language_setting(self, value: str) -> None:
         key = normalize_language(value)
-        if self.config.language == key:
-            return
         self.config.language = key
+        set_language(key)
         self._save_config()
-        self.show_message(_('Язык интерфейса будет применён после перезапуска приложения.'))
-        self._refresh_settings()
+
+    def _retranslate_ui(self) -> None:
+        if self._closing:
+            return
+        self.set_title(APP_NAME)
+        self.settings_button.set_tooltip_text(_('Настройки'))
+        self.minimal_button.set_tooltip_text(_('Минималистичный режим (F11)'))
+        if self.camera is not None:
+            self.camera_dropdown.set_tooltip_text(
+                _('Выбор камеры: {}').format(self.camera.label)
+            )
+        else:
+            self.camera_dropdown.set_tooltip_text(_('Выбор камеры'))
+        if not self.cameras:
+            self.camera_dropdown.set_model(Gtk.StringList.new([_('Поиск камер…')]))
+        if self._recording:
+            self.record_button.add_css_class("recording")
+            self.record_button.set_label("■")
+            self.record_button.set_tooltip_text(_('Остановить запись'))
+        else:
+            self.record_button.remove_css_class("recording")
+            self.record_button.set_label("●")
+            self.record_button.set_tooltip_text(_('Начать запись'))
+        self.minimal_panel.retranslate()
+        if self.audio_devices:
+            from dataclasses import replace
+
+            self.audio_devices = [
+                replace(device, name=render_message(device.name))
+                for device in self.audio_devices
+            ]
+        self._render_status_message()
+        self._update_audio_indicator()
+        self._update_info_label()
+        if self.settings_window is not None:
+            self.settings_window.refresh()
 
     def set_audio_enabled(self, enabled: bool) -> None:
         if self._reject_setting_during_recording(_('запись звука')):
@@ -1849,17 +1893,26 @@ class MainWindow(Gtk.ApplicationWindow):
     def show_message(self, text: str, error: bool = False) -> None:
         self._status_token += 1
         token = self._status_token
-        self.status_label.set_text(text)
+        self._status_message = text
+        self.status_label.set_text(render_message(text))
         self.status_label.set_visible(True)
         if error:
             self.status_label.add_css_class("error")
         else:
             self.status_label.remove_css_class("error")
-        GLib.timeout_add_seconds(9, self._hide_status, token)
+        if self._status_timeout_id:
+            GLib.source_remove(self._status_timeout_id)
+        self._status_timeout_id = GLib.timeout_add_seconds(9, self._hide_status, token)
+
+    def _render_status_message(self) -> None:
+        if self._status_message is not None:
+            self.status_label.set_text(render_message(self._status_message))
 
     def _hide_status(self, token: int) -> bool:
-        if token == self._status_token:
+        self._status_timeout_id = 0
+        if token == self._status_token and not self._closing:
             self.status_label.set_visible(False)
+            self._status_message = None
         return False
 
     # ------------------------------------------------------------- monitoring
@@ -1942,6 +1995,15 @@ class MainWindow(Gtk.ApplicationWindow):
         return False
 
     def _shutdown(self) -> None:
+        for attribute in ("_timer_id", "_size_id", "_status_timeout_id"):
+            timeout_id = getattr(self, attribute, 0)
+            if timeout_id:
+                GLib.source_remove(timeout_id)
+                setattr(self, attribute, 0)
+        listener = getattr(self, "_language_listener", None)
+        if listener is not None:
+            unregister_listener(listener)
+            self._language_listener = None
         self._stop_focus_worker()
         monitor = self._take_audio_monitor()
         if monitor is not None:

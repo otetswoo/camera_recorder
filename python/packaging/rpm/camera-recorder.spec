@@ -16,6 +16,7 @@ Requires:       python3-module-pygobject3
 Requires:       python3-module-numpy
 Requires:       python3-module-opencv
 Requires:       libgtk4
+Requires:       icon-theme-hicolor
 Requires:       libgtk4-gir
 Requires:       gstreamer1.0
 Requires:       libgstreamer1.0-gir
@@ -65,9 +66,9 @@ rm -f %{_datadir}/icons/hicolor/scalable/apps/org.camera_recorder.CameraRecorder
 rm -f %{_datadir}/icons/hicolor/*/apps/org.camera_recorder.CameraRecorder.png
 rm -f %{_datadir}/icons/hicolor/symbolic/apps/org.camera_recorder.CameraRecorder-symbolic.svg
 if [ -x %{_bindir}/gtk4-update-icon-cache ]; then
-    %{_bindir}/gtk4-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+    %{_bindir}/gtk4-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || rm -f %{_datadir}/icons/hicolor/icon-theme.cache
 elif [ -x %{_bindir}/gtk-update-icon-cache ]; then
-    %{_bindir}/gtk-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+    %{_bindir}/gtk-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || rm -f %{_datadir}/icons/hicolor/icon-theme.cache
 fi
 if [ -x %{_bindir}/update-desktop-database ]; then
     %{_bindir}/update-desktop-database -q %{_datadir}/applications >/dev/null 2>&1 || :
@@ -75,9 +76,9 @@ fi
 
 %postun
 if [ -x %{_bindir}/gtk4-update-icon-cache ]; then
-    %{_bindir}/gtk4-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+    %{_bindir}/gtk4-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || rm -f %{_datadir}/icons/hicolor/icon-theme.cache
 elif [ -x %{_bindir}/gtk-update-icon-cache ]; then
-    %{_bindir}/gtk-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+    %{_bindir}/gtk-update-icon-cache --force --quiet --include-image-data %{_datadir}/icons/hicolor >/dev/null 2>&1 || rm -f %{_datadir}/icons/hicolor/icon-theme.cache
 fi
 if [ -x %{_bindir}/update-desktop-database ]; then
     %{_bindir}/update-desktop-database -q %{_datadir}/applications >/dev/null 2>&1 || :

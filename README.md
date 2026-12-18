@@ -32,9 +32,15 @@ Camera Recorder написано на Python 3 с PyGObject, используе�
 - Настройки по каждой камере сохраняются в `$XDG_CONFIG_HOME/camera-recorder/config.json` (обычно `~/.config/camera-recorder/config.json`).
 - Диагностика и самопроверки работают без GUI и сообщают о недостающих компонентах с подсказками по пакетам: `--diagnostics`, `--list-devices`, `--verify-encoders`, `--self-test`, `--gui-selftest`; для самопроверок доступен `--with-audio`.
 
-### 4. Скриншоты и примеры работы
+## Скриншоты
 
-Реальные скриншоты интерфейса в репозиторий пока не добавлены, поэтому в README нет изображений-заглушек. Место для будущих снимков подготовлено в каталоге [`docs/images/`](docs/images/README.md): туда следует добавлять только реальные изображения приложения с осмысленными именами файлов и подписями на русском и английском языках.
+### Главное окно
+![Главное окно Camera Recorder](docs/images/camera-recorder-main.png)
+
+### Настройки
+![Настройки Camera Recorder](docs/images/camera-recorder-settings.png)
+
+### Примеры запуска проверок
 
 Примеры запуска проверок из командной строки (для запуска из дерева исходников):
 
@@ -130,7 +136,7 @@ sudo apt-get install python3 python3-module-pygobject3 libgtk4 libgtk4-gir \
   gst-plugins-good1.0 gst-plugins-bad1.0 gst-plugins-ugly1.0 gst-libav gst-plugin-gtk4
 ```
 
-Для размытия фона дополнительно установите `python3-module-numpy` и `python3-module-opencv`. RPM-пакет 0.3.1 объявляет эти зависимости и обновляет кэш иконок и базу desktop-файлов при установке и удалении.
+Для размытия фона дополнительно установите `python3-module-numpy` и `python3-module-opencv`. RPM-пакет 0.3.1 объявляет эти зависимости, включает полный набор иконок hicolor (PNG 16/24/32/48/64/128/256 и масштабируемые SVG) и обновляет кэш иконок и базу desktop-файлов при установке и удалении.
 
 Для Debian/Ubuntu установите перечисленные выше зависимости Python, GTK4 и GStreamer; для более быстрого предпросмотра установите `gstreamer1.0-gtk4`, а для размытия фона — `python3-numpy` и `python3-opencv`. Загруженный или локально собранный `.deb` устанавливайте через `apt` или `dpkg` с правами администратора. Пакет `.deb` рассчитан на указанные базовые зависимости и плагины GStreamer и не требует пакетов рабочего стола GNOME или KDE; в данной тестовой среде он не проверялся на Debian/Ubuntu.
 
@@ -326,9 +332,15 @@ The project is distributed under **GNU GPL v3.0 only** (`GPL-3.0-only`); the bun
 - Per-camera settings stored in `$XDG_CONFIG_HOME/camera-recorder/config.json` (normally `~/.config/camera-recorder/config.json`).
 - Diagnostics and self-tests work without a GUI and report missing components with package hints: `--diagnostics`, `--list-devices`, `--verify-encoders`, `--self-test`, `--gui-selftest`; self-tests accept `--with-audio`.
 
-### 4. Screenshots and usage examples
+## Screenshots
 
-Real interface screenshots have not been added to the repository yet, so README contains no placeholder images. The place for future screenshots is prepared in [`docs/images/`](docs/images/README.md): add only real application images with meaningful file names and captions in Russian and English.
+### Main window
+![Camera Recorder main window](docs/images/camera-recorder-main.png)
+
+### Settings
+![Camera Recorder settings](docs/images/camera-recorder-settings.png)
+
+### Usage examples
 
 Examples of command-line checks when running from the source tree:
 
@@ -424,7 +436,7 @@ sudo apt-get install python3 python3-module-pygobject3 libgtk4 libgtk4-gir \
   gst-plugins-good1.0 gst-plugins-bad1.0 gst-plugins-ugly1.0 gst-libav gst-plugin-gtk4
 ```
 
-For background blur, also install `python3-module-numpy` and `python3-module-opencv`. The 0.3.1 RPM declares these dependencies and updates the icon cache and desktop database on installation and removal.
+For background blur, also install `python3-module-numpy` and `python3-module-opencv`. The 0.3.1 RPM declares these dependencies, includes the full hicolor icon set (PNG 16/24/32/48/64/128/256 and scalable SVG) and updates the icon cache and desktop database on installation and removal.
 
 For Debian/Ubuntu, install the Python, GTK4 and GStreamer dependencies listed above; install `gstreamer1.0-gtk4` for the faster preview path and `python3-numpy`/`python3-opencv` if you want background blur. Install the downloaded or locally built `.deb` with `apt` or `dpkg` using administrator rights. The `.deb` package targets these base/GStreamer dependencies and does not require a GNOME or KDE desktop package; it has not been verified on a Debian/Ubuntu system in this test environment.
 

@@ -197,3 +197,46 @@ def test_english_translations_contain_no_russian_ui_text():
             assert not any("\u0400" <= char <= "\u04ff" for char in value), (key, value)
     finally:
         i18n.set_language("auto")
+
+
+def test_render_message_and_listeners_update_existing_texts():
+    calls = []
+
+    def listener():
+        calls.append(i18n.current_language())
+
+    previous = i18n.current_setting()
+    i18n.register_listener(listener)
+    try:
+        i18n.set_language("ru")
+        message = i18n._("Запись: {}").format("clip.mp4")
+        assert message == "Запись: clip.mp4"
+        assert i18n.render_message(message) == "Запись: clip.mp4"
+        count = len(calls)
+        i18n.set_language("en")
+        assert len(calls) == count + 1 and calls[-1] == "en"
+        assert i18n.render_message(message) == "Recording: clip.mp4"
+        # Повторная установка того же языка не вызывает лишних обновлений.
+        count = len(calls)
+        i18n.set_language("en")
+        assert len(calls) == count
+        i18n.set_language("ru")
+        assert i18n.render_message(message) == "Запись: clip.mp4"
+    finally:
+        i18n.unregister_listener(listener)
+        i18n.set_language(previous)
+
+
+def test_auto_effective_language_is_russian_in_english_catalog(monkeypatch):
+    previous = i18n.current_setting()
+    monkeypatch.setattr(i18n, "_locale_from_system", lambda: ["de_DE.UTF-8"])
+    try:
+        assert i18n.set_language("auto") == "ru"
+        assert i18n.current_setting() == "auto"
+        i18n.set_language("en")
+        assert i18n._("Русский") == "Russian"
+        assert i18n._("Фактический язык: {}").format(i18n._("Русский")) == (
+            "Effective language: Russian"
+        )
+    finally:
+        i18n.set_language(previous)

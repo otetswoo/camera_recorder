@@ -20,7 +20,27 @@ LANGUAGES = (LANGUAGE_AUTO, LANGUAGE_RU, LANGUAGE_EN)
 SUPPORTED_LANGUAGES = (LANGUAGE_RU, LANGUAGE_EN)
 LOCALE_DIR = Path(__file__).resolve().parent / "locale"
 
-_state = {"setting": LANGUAGE_AUTO, "language": LANGUAGE_RU, "translation": gettext.NullTranslations()}
+_state = {
+    "setting": LANGUAGE_AUTO,
+    "language": LANGUAGE_RU,
+    "translation": gettext.NullTranslations(),
+}
+_listeners: list = []
+
+
+class TranslatedText(str):
+    """Строка с сохранённым msgid и аргументами для повторного перевода."""
+
+    def __new__(cls, value, msgid=None, args=(), kwargs=None):
+        obj = super().__new__(cls, value)
+        obj.msgid = msgid
+        obj.args = tuple(args)
+        obj.kwargs = dict(kwargs or {})
+        return obj
+
+    def format(self, *args, **kwargs):
+        rendered = str(self).format(*args, **kwargs)
+        return TranslatedText(rendered, getattr(self, "msgid", None), args, kwargs)
 
 
 def normalize_language(value: str | None) -> str:
@@ -114,10 +134,38 @@ def set_language(setting: str | None = None, *, locale_value: str | None = None,
     normalized = normalize_language(setting)
     language = resolve_language(normalized, locale_value)
     translation = _load_translation(language, localedir)
+    old_setting = _state["setting"]
+    old_language = _state["language"]
     _state["setting"] = normalized
     _state["language"] = language
     _state["translation"] = translation
+    if old_setting != normalized or old_language != language:
+        _notify_listeners()
     return language
+
+
+def register_listener(callback) -> None:
+    """Регистрирует callback, вызываемый при смене языка интерфейса."""
+    if callback not in _listeners:
+        _listeners.append(callback)
+
+
+def unregister_listener(callback) -> None:
+    try:
+        _listeners.remove(callback)
+    except ValueError:
+        pass
+
+
+def _notify_listeners() -> None:
+    import logging
+
+    log = logging.getLogger(__name__)
+    for callback in list(_listeners):
+        try:
+            callback()
+        except Exception:  # noqa: BLE001 - ошибка одного окна не должна ломать остальные
+            log.exception("ошибка обновления локализации")
 
 
 def current_setting() -> str:
@@ -131,9 +179,28 @@ def current_language() -> str:
 def _(message: str) -> str:
     """Переводит строку на текущий язык интерфейса."""
     try:
-        return _state["translation"].gettext(message)
+        translated = _state["translation"].gettext(message)
     except Exception:  # noqa: BLE001
-        return message
+        translated = message
+    if isinstance(translated, TranslatedText):
+        return translated
+    return TranslatedText(translated, message)
+
+
+def msgid_of(text) -> str:
+    return str(getattr(text, "msgid", text))
+
+
+def render_message(message) -> str:
+    """Повторно переводит сообщение, созданное через _().format(...)."""
+    if isinstance(message, TranslatedText) and getattr(message, "msgid", None):
+        try:
+            template = _state["translation"].gettext(message.msgid)
+            rendered = template.format(*message.args, **message.kwargs)
+            return TranslatedText(rendered, message.msgid, message.args, message.kwargs)
+        except Exception:  # noqa: BLE001
+            return str(message)
+    return str(message)
 
 
 def ngettext(singular: str, plural: str, number: int) -> str:

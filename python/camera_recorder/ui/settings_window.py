@@ -1,14 +1,22 @@
 """Окно настроек Camera Recorder."""
 
 from __future__ import annotations
-from ..i18n import _, normalize_language
+from ..i18n import (
+    _,
+    current_language,
+    msgid_of,
+    normalize_language,
+    register_listener,
+    set_language,
+    unregister_listener,
+)
 
 import logging
 
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import GLib, Gtk  # noqa: E402
 
 from .. import APP_NAME, APP_ID, PROJECT_URL, __version__
 from ..config import Config, StoredFocus
@@ -43,6 +51,7 @@ class SettingsWindow(Gtk.Window):
         self._container_keys = ["mp4", "mkv", "webm"]
         self._audio_codec_keys = ["aac", "opus"]
         self._language_keys = ["auto", "ru", "en"]
+        self._static_labels: list[tuple[Gtk.Label, str]] = []
         self._resolutions: list[tuple[int, int]] = []
         self._formats: list[str] = []
         self._rates: list[int] = []
@@ -64,8 +73,25 @@ class SettingsWindow(Gtk.Window):
         box.set_margin_end(18)
         scroller.set_child(box)
 
+        # --- язык интерфейса (первая настройка) ---------------------------
+        self.language_dropdown = dropdown(
+            [_('Автоматически'), _('Русский'), "English"]
+        )
+        self.language_dropdown.connect("notify::selected", self._on_language)
+        box.append(self._row(_('Язык интерфейса'), self.language_dropdown))
+        self.language_effective_label = Gtk.Label(xalign=0, wrap=True)
+        self.language_effective_label.add_css_class("hint")
+        box.append(self.language_effective_label)
+        self.language_hint = Gtk.Label(
+            label=_('Изменение языка применяется сразу.'),
+            xalign=0,
+            wrap=True,
+        )
+        self.language_hint.add_css_class("hint")
+        box.append(self.language_hint)
+
         # --- камера -------------------------------------------------------
-        box.append(section(_('Камера')))
+        box.append(self._section(_('Камера')))
         self.camera_label = Gtk.Label(xalign=0, wrap=True)
         self.camera_label.add_css_class("hint")
         box.append(self.camera_label)
@@ -86,7 +112,7 @@ class SettingsWindow(Gtk.Window):
         box.append(self.focus_status)
 
         # --- запись -------------------------------------------------------
-        box.append(section(_('Запись')))
+        box.append(self._section(_('Запись')))
         self.profile_dropdown = dropdown([profile_title(key) for key in PROFILE_ORDER])
         self.profile_dropdown.connect("notify::selected", self._on_profile)
         box.append(self._row(_('Профиль'), self.profile_dropdown))
@@ -133,7 +159,7 @@ class SettingsWindow(Gtk.Window):
         box.append(self.encoder_status)
 
         # --- звук ---------------------------------------------------------
-        box.append(section(_('Звук')))
+        box.append(self._section(_('Звук')))
         self.audio_enabled = Gtk.Switch()
         self.audio_enabled.connect("notify::active", self._on_audio_enabled)
         box.append(self._row(_('Записывать звук'), self.audio_enabled))
@@ -160,7 +186,9 @@ class SettingsWindow(Gtk.Window):
         self.audio_level = level_bar()
         self.audio_level.set_hexpand(True)
         level_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        level_row.append(Gtk.Label(label=_('Уровень'), xalign=0))
+        self.audio_level_title = Gtk.Label(label=_('Уровень'), xalign=0)
+        self._static_labels.append((self.audio_level_title, 'Уровень'))
+        level_row.append(self.audio_level_title)
         level_row.append(self.audio_level)
         box.append(level_row)
         self.audio_hint = Gtk.Label(xalign=0, wrap=True)
@@ -168,7 +196,7 @@ class SettingsWindow(Gtk.Window):
         box.append(self.audio_hint)
 
         # --- эффекты ------------------------------------------------------
-        box.append(section(_('Эффекты изображения')))
+        box.append(self._section(_('Эффекты изображения')))
         self.blur_enabled = Gtk.Switch()
         self.blur_enabled.connect("notify::active", self._on_blur_enabled)
         box.append(self._row(_('Размытие фона'), self.blur_enabled))
@@ -194,38 +222,23 @@ class SettingsWindow(Gtk.Window):
         box.append(self.blur_status)
 
         # --- файлы --------------------------------------------------------
-        box.append(section(_('Файлы')))
+        box.append(self._section(_('Файлы')))
         folder_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.folder_label = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
         folder_row.append(self.folder_label)
-        choose = Gtk.Button(label=_('Выбрать…'))
-        choose.connect("clicked", self._on_choose_folder)
-        folder_row.append(choose)
+        self.choose_folder_button = Gtk.Button(label=_('Выбрать…'))
+        self.choose_folder_button.connect("clicked", self._on_choose_folder)
+        folder_row.append(self.choose_folder_button)
         box.append(folder_row)
 
-        box.append(section(_('Диагностика')))
+        box.append(self._section(_('Диагностика')))
         self.show_stream_info = Gtk.Switch()
         self.show_stream_info.set_tooltip_text(_('Показывать техническую информацию о потоке в главном окне'))
         self.show_stream_info.connect("notify::active", self._on_show_stream_info)
         box.append(self._row(_('Показывать информацию о потоке'), self.show_stream_info))
 
-        # --- интерфейс -----------------------------------------------------
-        box.append(section(_('Интерфейс')))
-        self.language_dropdown = dropdown(
-            [_('Автоматически'), _('Русский'), "English"]
-        )
-        self.language_dropdown.connect("notify::selected", self._on_language)
-        box.append(self._row(_('Язык интерфейса'), self.language_dropdown))
-        self.language_hint = Gtk.Label(
-            label=_('Изменение языка применяется после перезапуска приложения.'),
-            xalign=0,
-            wrap=True,
-        )
-        self.language_hint.add_css_class("hint")
-        box.append(self.language_hint)
-
         # --- о приложении -------------------------------------------------
-        box.append(section(_('О приложении')))
+        box.append(self._section(_('О приложении')))
         about = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         about.add_css_class("about-block")
         box.append(about)
@@ -262,12 +275,21 @@ class SettingsWindow(Gtk.Window):
             self.about_link_label.add_css_class("hint")
             about.append(self.about_link_label)
 
+        self._language_listener = self._retranslate
+        register_listener(self._language_listener)
         self.refresh()
 
-    @staticmethod
-    def _row(text: str, widget: Gtk.Widget, expand: bool = False) -> Gtk.Box:
+    def _section(self, text) -> Gtk.Label:
+        key = msgid_of(text)
+        label = section(_(key))
+        self._static_labels.append((label, key))
+        return label
+
+    def _row(self, text, widget: Gtk.Widget, expand: bool = False) -> Gtk.Box:
+        key = msgid_of(text)
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        label = Gtk.Label(label=text, xalign=0)
+        label = Gtk.Label(label=_(key), xalign=0)
+        self._static_labels.append((label, key))
         if expand:
             label.set_valign(Gtk.Align.CENTER)
             widget.set_hexpand(True)
@@ -290,6 +312,53 @@ class SettingsWindow(Gtk.Window):
 
     def _on_destroy(self, *_args) -> None:
         self._disposed = True
+        listener = getattr(self, "_language_listener", None)
+        if listener is not None:
+            unregister_listener(listener)
+            self._language_listener = None
+
+    def _retranslate(self) -> None:
+        if self._disposed:
+            return
+        self.set_title(_('Настройки'))
+        for label, key in self._static_labels:
+            label.set_text(_(key))
+        self._updating = True
+        try:
+            selected = self.language_dropdown.get_selected()
+            self.language_dropdown.set_model(
+                Gtk.StringList.new([_('Автоматически'), _('Русский'), "English"])
+            )
+            self.language_dropdown.set_selected(max(0, selected))
+            quality = self.blur_quality.get_selected()
+            self.blur_quality.set_model(
+                Gtk.StringList.new(
+                    [_('Высокое'), _('Сбалансированное'), _('Производительность')]
+                )
+            )
+            self.blur_quality.set_selected(max(0, min(2, quality)))
+        finally:
+            self._updating = False
+        self.language_hint.set_text(_('Изменение языка применяется сразу.'))
+        self.choose_folder_button.set_label(_('Выбрать…'))
+        self.show_stream_info.set_tooltip_text(
+            _('Показывать техническую информацию о потоке в главном окне')
+        )
+        self.about_version_label.set_text(
+            _('Версия {}').format(str(__version__).strip() or _('недоступна'))
+        )
+        self.about_description_label.set_text(
+            _('Приложение для предпросмотра и записи видео с веб-камеры.')
+        )
+        if self.about_link_button is not None:
+            self.about_link_button.set_tooltip_text(
+                _('Открыть страницу проекта на GitHub в системном браузере')
+            )
+        if hasattr(self, "about_link_label"):
+            self.about_link_label.set_text(
+                _('GitHub-страница проекта не указана в метаданных.')
+            )
+        self.refresh()
 
     # ------------------------------------------------------------------ state
     def refresh(self) -> None:
@@ -343,6 +412,9 @@ class SettingsWindow(Gtk.Window):
                     status += _('; автофокус включён — ручная регулировка недоступна')
                 self.focus_status.set_text(status)
 
+            self.profile_dropdown.set_model(
+                Gtk.StringList.new([profile_title(key) for key in PROFILE_ORDER])
+            )
             try:
                 self.profile_dropdown.set_selected(
                     PROFILE_ORDER.index(normalize_profile(config.profile))
@@ -358,6 +430,11 @@ class SettingsWindow(Gtk.Window):
                 )
             except ValueError:
                 self.language_dropdown.set_selected(0)
+            effective = current_language()
+            native = _('Русский') if effective == "ru" else "English"
+            self.language_effective_label.set_text(
+                _('Фактический язык: {}').format(native)
+            )
             self.bitrate_spin.set_value(config.bitrate_kbps)
             self.audio_bitrate_spin.set_value(config.audio_bitrate_kbps)
 
@@ -883,11 +960,21 @@ class SettingsWindow(Gtk.Window):
         if not (0 <= index < len(self._language_keys)):
             return
         key = self._language_keys[index]
+        # Меняем модель и тексты после выхода из обработчика notify::selected,
+        # чтобы избежать реентерабельного изменения GTK-модели.
+        GLib.idle_add(self._apply_language_selection, key)
+
+    def _apply_language_selection(self, key: str) -> bool:
+        if self._disposed:
+            return False
         method = getattr(self.main, "set_language_setting", None)
         if callable(method):
             method(key)
         else:
             self.main.config.language = key
+            set_language(key)
+            self.refresh()
+        return False
 
     def _on_choose_folder(self, _button: Gtk.Button) -> None:
         if self._disposed:

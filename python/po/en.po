@@ -1399,3 +1399,9 @@ msgid "%d микрофон"
 msgid_plural "%d микрофонов"
 msgstr[0] "%d microphone"
 msgstr[1] "%d microphones"
+
+msgid "Изменение языка применяется сразу."
+msgstr "Language changes apply immediately."
+
+msgid "Фактический язык: {}"
+msgstr "Effective language: {}"
