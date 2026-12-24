@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Установщик и обновлятор Camera Recorder для ALT Linux (GitHub Releases + EPM).
+# Установщик и обновлятор Camera Recorder для ALT Linux (GitHub Releases + apt-get).
 
 set -u
 
@@ -64,15 +64,17 @@ Camera Recorder — установка и обновление из GitHub Relea
                       (явное подтверждение понижения версии)
 
 Без параметров скрипт устанавливает Camera Recorder или обновляет уже установленную
-версию до последнего опубликованного GitHub Release. Установка выполняется через EPM
-командой `epm install /путь/к/пакету.rpm`; при необходимости используется sudo.
+версию до последнего опубликованного GitHub Release. Установка выполняется через apt-get
+командой `apt-get install -y /путь/к/пакету.rpm`; при необходимости используется sudo.
+При явно разрешённом понижении версии добавляется опция
+`-o APT::Get::allow-downgrade=true`.
 
 Пример через одну команду:
   curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/install.sh | bash
 
 Требования:
   ALT Linux, архитектура x86_64 или aarch64 (при наличии RPM в релизе),
-  утилиты curl, python3, sha256sum, mktemp, rpm, epm.
+  утилиты curl, python3, sha256sum, mktemp, rpm, apt-get.
 EOF
 }
 
@@ -170,7 +172,7 @@ check_system() {
     if [ "$PACKAGE_FORMAT" = "rpm" ]; then
         check_alt_linux
         require_command rpm
-        require_command epm
+        require_command apt-get
     fi
 }
 
@@ -712,6 +714,7 @@ verify_checksum() {
 run_install() {
     local current=""
     local current_rc=0
+    local downgrade=0
     ensure_tmp_dir
 
     current=$(get_installed_version)
@@ -732,6 +735,7 @@ run_install() {
             if ! confirm_downgrade "$current" "$VERSION"; then
                 die "установленная версия $current новее доступной $VERSION; автоматическое понижение не выполнено (для явного подтверждения используйте --allow-downgrade)"
             fi
+            downgrade=1
         else
             log "Установленная версия: $current. Доступная для обновления версия: $VERSION."
         fi
@@ -749,19 +753,26 @@ run_install() {
     [ -n "$package_path" ] || die "не удалось получить путь к загруженному пакету"
     verify_checksum "$package_path"
 
+    local -a apt_cmd=(apt-get install -y)
+    if [ "$downgrade" -eq 1 ]; then
+        apt_cmd+=(-o APT::Get::allow-downgrade=true)
+    fi
+    apt_cmd+=(-- "$package_path")
+    local apt_log="$TMP_DIR/apt-get.log"
+
     local rc=0
     if [ "$(id -u)" -eq 0 ]; then
-        log "Установка через EPM от имени root..."
-        epm install "$package_path" </dev/null
-        rc=$?
+        log "Установка через apt-get от имени root..."
+        "${apt_cmd[@]}" </dev/null 2>&1 | tee "$apt_log"
+        rc=${PIPESTATUS[0]}
     else
         require_command sudo
         log "Для установки требуются права администратора; используется sudo."
-        sudo epm install "$package_path" </dev/null
-        rc=$?
+        sudo "${apt_cmd[@]}" </dev/null 2>&1 | tee "$apt_log"
+        rc=${PIPESTATUS[0]}
     fi
     if [ "$rc" -ne 0 ]; then
-        die "EPM завершился с ошибкой (код возврата $rc)"
+        die "apt-get завершился с ошибкой (код возврата $rc)"
     fi
     log "Готово: Camera Recorder версии $VERSION установлена."
 }

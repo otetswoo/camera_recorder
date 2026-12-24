@@ -21,6 +21,7 @@ PROJECT_URL = "https://github.com/otetswoo/camera_recorder"
 
 REQUIRED_FILES = (
     "README.md",
+    "README.ru.md",
     "install.sh",
     ".gitattributes",
     "LICENSE",
@@ -259,67 +260,76 @@ def check_app_integration(errors: list[str]) -> None:
 
 
 
-def check_readme(errors: list[str]) -> None:
-    path = ROOT / "README.md"
-    if not path.is_file():
-        return
+README_DOCS = (
+    "docs/install.md",
+    "docs/usage.md",
+    "docs/building.md",
+    "docs/troubleshooting.md",
+    "docs/ru/install.md",
+    "docs/ru/usage.md",
+    "docs/ru/building.md",
+    "docs/ru/troubleshooting.md",
+)
+
+README_HEADINGS_EN = (
+    "## Download",
+    "## What it can do",
+    "## Screenshots",
+    "## Documentation",
+    "## Contributing & thanks",
+    "## License",
+)
+
+README_HEADINGS_RU = (
+    "## Скачать",
+    "## Что умеет",
+    "## Скриншоты",
+    "## Документация",
+    "## Участие и благодарности",
+    "## Лицензия",
+)
+
+LINK_RE = re.compile(r'\]\(([^)\s]+)\)|(?:src|href)="([^"]+)"')
+
+
+def check_relative_links(path: Path, errors: list[str]) -> None:
     text = path.read_text(encoding="utf-8")
-    ru = text.find("## Русская версия")
-    en = text.find("## English version")
-    if ru == -1 or en == -1:
-        errors.append("README.md: нужны разделы «## Русская версия» и «## English version»")
+    base = path.parent
+    for match in LINK_RE.finditer(text):
+        url = match.group(1) or match.group(2)
+        if not url or url.startswith(("http://", "https://", "#", "mailto:")):
+            continue
+        target = url.split("#", 1)[0]
+        if not target:
+            continue
+        if not (base / target).resolve().exists():
+            errors.append(f"{path.relative_to(ROOT)}: битая ссылка {url}")
+
+
+def check_readme(errors: list[str]) -> None:
+    readme_en = ROOT / "README.md"
+    readme_ru = ROOT / "README.ru.md"
+    docs = [ROOT / relative for relative in README_DOCS]
+    for path in (readme_en, readme_ru, *docs):
+        if not path.is_file():
+            errors.append(f"отсутствует файл документации: {path.relative_to(ROOT)}")
+    if not readme_en.is_file() or not readme_ru.is_file():
         return
-    if ru > en:
-        errors.append("README.md: русская версия должна идти перед английской")
-    expected_ru = [
-        "### 1. Название проекта",
-        "### 2. Краткое описание",
-        "### 3. Основные возможности",
-        "## Скриншоты",
-        "### Главное окно",
-        "### Настройки",
-        "### Примеры запуска проверок",
-        "### 5. Требования и поддерживаемые платформы",
-        "### 6. Установка",
-        "### 7. Запуск и использование",
-        "### 8. Сборка из исходников",
-        "### 9. Настройки и конфигурация",
-        "### 10. Известные ограничения",
-        "### 11. Устранение распространённых проблем",
-        "### 12. Участие в разработке",
-        "### 13. Лицензия",
-        "### 14. Ссылки на Issues и Releases",
-    ]
-    expected_en = [
-        "### 1. Project name",
-        "### 2. Short description",
-        "### 3. Key features",
-        "## Screenshots",
-        "### Main window",
-        "### Settings",
-        "### Usage examples",
-        "### 5. Requirements and supported platforms",
-        "### 6. Installation",
-        "### 7. Running and usage",
-        "### 8. Building from source",
-        "### 9. Settings and configuration",
-        "### 10. Known limitations",
-        "### 11. Troubleshooting",
-        "### 12. Contributing",
-        "### 13. License",
-        "### 14. Issues and Releases links",
-    ]
-    for heading in expected_ru + expected_en:
-        if heading not in text:
-            errors.append(f"README.md: отсутствует раздел {heading!r}")
-    ru_text = text[ru:en]
-    en_text = text[en:]
-    for heading in expected_ru:
-        if heading not in ru_text:
-            errors.append(f"README.md: русский раздел не содержит {heading!r}")
-    for heading in expected_en:
+    en_text = readme_en.read_text(encoding="utf-8")
+    ru_text = readme_ru.read_text(encoding="utf-8")
+    for heading in README_HEADINGS_EN:
         if heading not in en_text:
-            errors.append(f"README.md: английский раздел не содержит {heading!r}")
+            errors.append(f"README.md: отсутствует раздел {heading!r}")
+    for heading in README_HEADINGS_RU:
+        if heading not in ru_text:
+            errors.append(f"README.ru.md: отсутствует раздел {heading!r}")
+    if "README.ru.md" not in en_text:
+        errors.append("README.md: нет ссылки на русскую версию README.ru.md")
+    if "README.md" not in ru_text:
+        errors.append("README.ru.md: нет ссылки на английскую версию README.md")
+    for path in (readme_en, readme_ru, *docs):
+        if path.is_file():
+            check_relative_links(path, errors)
 
 def main() -> int:
     errors: list[str] = []

@@ -109,15 +109,15 @@ if args and args[0] == "-q":
 sys.exit(1)
 '''
 
-EPM_SHIM = '''import hashlib
+APT_SHIM = '''import hashlib
 import json
 import os
 import sys
 
 args = sys.argv[1:]
 entry = {"args": args}
-if len(args) >= 2:
-    path = args[1]
+if args:
+    path = args[-1]
     entry["file"] = path
     entry["file_exists"] = os.path.isfile(path)
     if os.path.isfile(path):
@@ -125,11 +125,11 @@ if len(args) >= 2:
             data = fh.read()
         entry["file_size"] = len(data)
         entry["file_sha256"] = hashlib.sha256(data).hexdigest()
-log_path = os.environ.get("EPM_LOG")
+log_path = os.environ.get("APT_LOG")
 if log_path:
     with open(log_path, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(entry) + "\\n")
-sys.exit(int(os.environ.get("EPM_RC", "0") or "0"))
+sys.exit(int(os.environ.get("APT_RC", "0") or "0"))
 '''
 
 SUDO_SHIM = '''import json
@@ -189,14 +189,14 @@ class Harness:
             (self.shim_dir / name).symlink_to(real)
         self._write_shim("curl", CURL_SHIM)
         self._write_shim("rpm", RPM_SHIM)
-        self._write_shim("epm", EPM_SHIM)
+        self._write_shim("apt-get", APT_SHIM)
         self._write_shim("id", ID_SHIM)
         self._write_shim("uname", UNAME_SHIM)
         if sudo:
             self._write_shim("sudo", SUDO_SHIM)
         self.arch = arch
         self.curl_log = self.state_dir / "curl.log"
-        self.epm_log = self.state_dir / "epm.log"
+        self.apt_log = self.state_dir / "apt.log"
         self.sudo_log = self.state_dir / "sudo.log"
         self.config_path = self.state_dir / "curl-config.json"
 
@@ -216,7 +216,7 @@ class Harness:
         asset_specs: dict | None = None,
         installed_version: str | None = None,
         uid: int = 1000,
-        epm_rc: int = 0,
+        apt_rc: int = 0,
         arch: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         if api_body is None:
@@ -226,7 +226,7 @@ class Harness:
             "assets": asset_specs or {},
         }
         self.config_path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
-        for log in (self.curl_log, self.epm_log, self.sudo_log):
+        for log in (self.curl_log, self.apt_log, self.sudo_log):
             if log.exists():
                 log.unlink()
         env = {
@@ -237,8 +237,8 @@ class Harness:
             "PYTHONIOENCODING": "utf-8",
             "SHIM_CURL_CONFIG": str(self.config_path),
             "CURL_LOG": str(self.curl_log),
-            "EPM_LOG": str(self.epm_log),
-            "EPM_RC": str(epm_rc),
+            "APT_LOG": str(self.apt_log),
+            "APT_RC": str(apt_rc),
             "SUDO_LOG": str(self.sudo_log),
             "SHIM_UID": str(uid),
             "SHIM_ARCH": arch or self.arch,
@@ -260,8 +260,8 @@ class Harness:
     def curl_calls(self) -> list[dict]:
         return _read_jsonl(self.curl_log)
 
-    def epm_calls(self) -> list[dict]:
-        return _read_jsonl(self.epm_log)
+    def apt_calls(self) -> list[dict]:
+        return _read_jsonl(self.apt_log)
 
     def sudo_calls(self) -> list[dict]:
         return _read_jsonl(self.sudo_log)
@@ -354,16 +354,17 @@ def test_install_when_not_installed(harness: Harness):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "0.3.0" in result.stdout
     assert "не установлена" in result.stdout
-    epm = harness.epm_calls()
-    assert len(epm) == 1
-    assert epm[0]["args"][0] == "install"
-    package = Path(epm[0]["args"][1])
+    apt = harness.apt_calls()
+    assert len(apt) == 1
+    assert apt[0]["args"][:2] == ["install", "-y"]
+    assert "--" in apt[0]["args"]
+    package = Path(apt[0]["args"][-1])
     assert package.name == "camera-recorder-0.3.0-1.x86_64.rpm"
     assert harness.tmp_root in package.parents
     assert ROOT not in package.parents
-    assert epm[0]["file_exists"] is True
-    assert epm[0]["file_size"] == FAKE_RPM_SIZE
-    assert epm[0]["file_sha256"] == FAKE_RPM_SHA256
+    assert apt[0]["file_exists"] is True
+    assert apt[0]["file_size"] == FAKE_RPM_SIZE
+    assert apt[0]["file_sha256"] == FAKE_RPM_SHA256
     assert list(harness.tmp_root.iterdir()) == []
     assert [call["url"] for call in harness.curl_calls()] == [
         API_URL,
@@ -379,7 +380,7 @@ def test_installed_latest_version_is_not_reinstalled(harness: Harness):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "уже установлена" in result.stdout
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
     assert [call["url"] for call in harness.curl_calls()] == [API_URL]
 
 
@@ -391,7 +392,7 @@ def test_older_installed_version_is_updated(harness: Harness):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "0.2.4" in result.stdout
     assert "0.3.0" in result.stdout
-    assert len(harness.epm_calls()) == 1
+    assert len(harness.apt_calls()) == 1
 
 
 def test_missing_compatible_rpm_fails(harness: Harness):
@@ -411,7 +412,7 @@ def test_missing_compatible_rpm_fails(harness: Harness):
     assert result.returncode != 0
     assert "нет RPM для архитектуры x86_64" in result.stderr
     assert "camera-recorder-0.3.0-1.aarch64.rpm" in result.stderr
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
     assert [call["url"] for call in harness.curl_calls()] == [API_URL]
 
 
@@ -421,7 +422,7 @@ def test_network_error_fetching_release_fails(harness: Harness):
     assert result.returncode != 0
     assert "сетевая ошибка" in result.stderr
     assert "код 7" in result.stderr
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
     assert [call["url"] for call in harness.curl_calls()] == [API_URL]
 
 
@@ -445,7 +446,7 @@ def test_github_api_errors_fail(
     )
     assert result.returncode != 0
     assert expected in result.stderr
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
     assert [call["url"] for call in harness.curl_calls()] == [API_URL]
 
 
@@ -456,14 +457,14 @@ def test_github_api_errors_fail(
         ({"get_rc": 28}, "сетевая ошибка"),
     ],
 )
-def test_package_download_error_fails_before_epm(
+def test_package_download_error_fails_before_install(
     harness: Harness, asset_kwargs: dict, expected: str
 ):
     release, specs, rpm_url, _ = base_release(**asset_kwargs)
     result = harness.run(release=release, asset_specs=specs)
     assert result.returncode != 0
     assert expected in result.stderr
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
     assert rpm_url in [call["url"] for call in harness.curl_calls()]
 
 
@@ -476,7 +477,7 @@ def test_missing_checksum_asset_warns_and_installs(harness: Harness):
     assert "целостность пакета" in result.stderr
     assert "не проверялась" in result.stderr
     assert "SHA-256 подтверждена" not in result.stdout
-    assert len(harness.epm_calls()) == 1
+    assert len(harness.apt_calls()) == 1
 
 
 def test_valid_checksum_asset_is_verified(harness: Harness):
@@ -486,40 +487,40 @@ def test_valid_checksum_asset_is_verified(harness: Harness):
     assert "SHA-256 подтверждена по источнику: SHA256SUMS" in result.stdout
     assert "Предупреждение" not in result.stderr
     assert checksum_url in [call["url"] for call in harness.curl_calls()]
-    assert len(harness.epm_calls()) == 1
+    assert len(harness.apt_calls()) == 1
 
 
-def test_mismatched_checksum_aborts_before_epm(harness: Harness):
+def test_mismatched_checksum_aborts_before_install(harness: Harness):
     release, specs, _, _ = base_release(
         checksum_content="0" * 64 + "  camera-recorder-0.3.0-1.x86_64.rpm\n"
     )
     result = harness.run(release=release, asset_specs=specs)
     assert result.returncode != 0
     assert "не совпадает" in result.stderr
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
 
 
-def test_non_root_uses_sudo_epm(harness: Harness):
+def test_non_root_uses_sudo_apt(harness: Harness):
     release, specs, _, _ = base_release()
     result = harness.run(release=release, asset_specs=specs, uid=1000)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "sudo" in result.stdout
     sudo = harness.sudo_calls()
     assert len(sudo) == 1
-    assert sudo[0]["args"][:2] == ["epm", "install"]
-    epm = harness.epm_calls()
-    assert len(epm) == 1
-    assert sudo[0]["args"][2] == epm[0]["args"][1]
+    assert sudo[0]["args"][:3] == ["apt-get", "install", "-y"]
+    apt = harness.apt_calls()
+    assert len(apt) == 1
+    assert sudo[0]["args"][-1] == apt[0]["args"][-1]
 
 
-def test_root_uses_epm_without_sudo(make_harness):
+def test_root_uses_apt_without_sudo(make_harness):
     harness = make_harness()
     release, specs, _, _ = base_release()
     result = harness.run(release=release, asset_specs=specs, uid=0)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "от имени root" in result.stdout
     assert harness.sudo_calls() == []
-    assert len(harness.epm_calls()) == 1
+    assert len(harness.apt_calls()) == 1
 
 
 def test_missing_sudo_fails_before_install(make_harness):
@@ -528,7 +529,7 @@ def test_missing_sudo_fails_before_install(make_harness):
     result = harness.run(release=release, asset_specs=specs, uid=1000)
     assert result.returncode != 0
     assert "не найдена необходимая утилита: sudo" in result.stderr
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
 
 
 def test_downgrade_requires_explicit_flag(harness: Harness):
@@ -539,7 +540,7 @@ def test_downgrade_requires_explicit_flag(harness: Harness):
     assert result.returncode != 0
     assert "новее доступной" in result.stderr
     assert "--allow-downgrade" in result.stderr
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
     assert [call["url"] for call in harness.curl_calls()] == [API_URL]
 
 
@@ -553,7 +554,10 @@ def test_downgrade_allowed_with_flag(harness: Harness):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Понижение версии разрешено параметром --allow-downgrade." in result.stdout
-    assert len(harness.epm_calls()) == 1
+    apt = harness.apt_calls()
+    assert len(apt) == 1
+    assert "-o" in apt[0]["args"]
+    assert "APT::Get::allow-downgrade=true" in apt[0]["args"]
 
 
 def test_help_flag(harness: Harness):
@@ -562,7 +566,7 @@ def test_help_flag(harness: Harness):
     assert "--version" in result.stdout
     assert "--check" in result.stdout
     assert harness.curl_calls() == []
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
 
 
 def test_version_flag(harness: Harness):
@@ -570,7 +574,7 @@ def test_version_flag(harness: Harness):
     result = harness.run("--version", release=release, asset_specs=specs)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.strip() == "0.3.0"
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
     assert [call["url"] for call in harness.curl_calls()] == [API_URL]
 
 
@@ -582,7 +586,7 @@ def test_check_reports_package_and_availability(harness: Harness):
     assert "Подходящий пакет: camera-recorder-0.3.0-1.x86_64.rpm" in result.stdout
     assert "Пакет доступен для скачивания" in result.stdout
     assert "не установлена" in result.stdout
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
     calls = harness.curl_calls()
     assert [call["url"] for call in calls] == [API_URL, rpm_url]
     assert calls[1]["mode"] == "head"
@@ -599,7 +603,7 @@ def test_check_reports_installed_version_up_to_date(harness: Harness):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Установленная версия: 0.3.0 (актуальна)." in result.stdout
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
 
 
 def test_check_falls_back_to_range_after_head_rejection(harness: Harness):
@@ -617,7 +621,7 @@ def test_check_reports_unavailable_package(harness: Harness):
     result = harness.run("--check", release=release, asset_specs=specs)
     assert result.returncode != 0
     assert "HTTP 404" in result.stderr
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
 
 
 def test_selects_rpm_matching_release_tag(harness: Harness):
@@ -636,9 +640,9 @@ def test_selects_rpm_matching_release_tag(harness: Harness):
     }
     result = harness.run(release=release, asset_specs=specs)
     assert result.returncode == 0, result.stdout + result.stderr
-    epm = harness.epm_calls()
-    assert len(epm) == 1
-    assert Path(epm[0]["args"][1]).name == new_name
+    apt = harness.apt_calls()
+    assert len(apt) == 1
+    assert Path(apt[0]["args"][-1]).name == new_name
     curl_urls = [call["url"] for call in harness.curl_calls()]
     assert old_url not in curl_urls
     assert new_url in curl_urls
@@ -668,7 +672,7 @@ def test_ambiguous_same_version_rpms_fail(harness: Harness):
     result = harness.run(release=release, asset_specs=specs)
     assert result.returncode != 0
     assert "неоднозначный выбор RPM" in result.stderr
-    assert harness.epm_calls() == []
+    assert harness.apt_calls() == []
     assert [call["url"] for call in harness.curl_calls()] == [API_URL]
 
 
@@ -697,9 +701,9 @@ def test_non_rpm_assets_are_not_selected(harness: Harness):
     release = make_release("v0.3.0", assets)
     result = harness.run(release=release, asset_specs=specs)
     assert result.returncode == 0, result.stdout + result.stderr
-    epm = harness.epm_calls()
-    assert len(epm) == 1
-    assert Path(epm[0]["args"][1]).name == rpm_name
+    apt = harness.apt_calls()
+    assert len(apt) == 1
+    assert Path(apt[0]["args"][-1]).name == rpm_name
     curl_urls = [call["url"] for call in harness.curl_calls()]
     for url in ignored_urls:
         assert url not in curl_urls
