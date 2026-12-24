@@ -64,7 +64,7 @@ DEB and AppImage include the optional vendor directory only when `python/.blur-d
 ./python/scripts/build-flatpak.sh
 ```
 
-The script needs `flatpak` and the `org.gnome.Platform//48` runtime and writes `dist/camera-recorder-0.3.3.flatpak`.
+The script needs `flatpak` and the `org.gnome.Platform//48` runtime and writes `dist/camera-recorder-0.4.0.flatpak`.
 
 The Flatpak sandbox uses Wayland with X11 fallback, the PulseAudio socket for the microphone, `--device=all` for V4L2 `/dev/video*` (Flatpak has no separate V4L2 permission) and `--filesystem=xdg-videos`. Camera portal access is not used by GStreamer `v4l2src`; without `--device=all` or a working portal, camera access is unavailable and the application reports an error instead of crashing.
 

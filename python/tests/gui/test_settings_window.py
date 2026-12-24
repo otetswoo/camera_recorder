@@ -88,10 +88,19 @@ def test_settings_layout_and_controls():
     settings.present()
     _pump(0.6)
     try:
-        for scale in (settings.focus_scale, settings.gain_scale, settings.blur_scale):
-            assert scale.get_width() >= 260, f"ползунок слишком узкий: {scale.get_width()}"
-            assert scale.get_hexpand() is True
-        assert settings.get_titlebar() is None
+        assert settings.focus_scale.get_width() >= 260
+        assert settings.focus_scale.get_hexpand() is True
+        for name in ("gain_scale", "blur_scale"):
+            assert getattr(settings, name).get_hexpand() is True
+        # В новом интерфейсе настройки разбиты на категории: открываем нужные
+        # страницы, чтобы проверить ширину ползунков.
+        if hasattr(settings, "_pilot_nav_keys"):
+            for key, attr in (("Звук", "gain_scale"), ("Эффекты изображения", "blur_scale")):
+                if key in settings._pilot_nav_keys:
+                    settings._pilot_nav_buttons[settings._pilot_nav_keys.index(key)].emit("clicked")
+                    _pump(0.3)
+                    assert getattr(settings, attr).get_width() >= 260
+        assert isinstance(settings.get_titlebar(), Gtk.HeaderBar)
         close_buttons = [
             widget
             for widget in _walk(settings)

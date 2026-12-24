@@ -389,10 +389,16 @@ def test_language_is_first_setting_and_switches_immediately(monkeypatch):
     stub.config.blur_strength = 77
     settings = _make(stub)
     try:
-        # Первая строка настроек — выбор языка.
+        # В новом интерфейсе настройки разбиты на категории; «Интерфейс»
+        # расположен предпоследним, перед «О приложении».
+        if hasattr(settings, "_pilot_nav_keys"):
+            assert settings._pilot_nav_keys[-2:] == ["Интерфейс", "О приложении"]
+            settings._pilot_nav_buttons[settings._pilot_nav_keys.index("Интерфейс")].emit("clicked")
+            _pump(0.25)
         labels_order = _all_labels(settings.get_child())
-        assert labels_order[0] == "Язык интерфейса"
-        assert labels_order.index("Язык интерфейса") < labels_order.index("Камера")
+        assert "Язык интерфейса" in labels_order
+        assert "Тема оформления" in labels_order
+        assert labels_order.index("Язык интерфейса") < labels_order.index("Тема оформления")
         assert settings.language_dropdown.get_selected() == 0
         assert settings.language_effective_label.get_text() == "Фактический язык: Русский"
 

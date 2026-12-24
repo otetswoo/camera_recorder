@@ -1,0 +1,140 @@
+{
+  "started": "2026-12-24T21:09:48",
+  "output_dir": "/tmp/.private/oldnetbook/camera-recorder-selftest-8c0p14c1/videos",
+  "backend": {
+    "backend": "wayland",
+    "label": "нативный Wayland",
+    "type": "GdkWaylandDisplay",
+    "xwayland": false,
+    "session_type": "wayland",
+    "desktop": "GNOME",
+    "gdk_backend_env": "",
+    "display_env": ":0",
+    "wayland_env": "wayland-0"
+  },
+  "gtk": "4.20.3",
+  "gstreamer": "1.26.10.0",
+  "checks": {
+    "camera": "Integrated Camera: Integrated C",
+    "preview": "PreviewPipeline",
+    "window_mapped": true,
+    "window_realized": true,
+    "no_floating_mode_menu": true,
+    "info_text": "Камера: Integrated Camera: Integrated C\nПоток: 1280×720 · 30 FPS · MJPG\nCaps: image/jpeg, width=(int)1280, height=(int)720, framerate=(fraction)30/1, parsed=(boolean)true, pixel-aspect-ratio=(fraction)1/1, interlace-mode=(string)progressive, colorimetry=(string)2:4:5:1\nКодек: H.264 · MP4 (.mp4)\nФайл: — · Время: — · Битрейт: —\nЗвук: выкл",
+    "info_top_right": true,
+    "info_has_required_fields": true,
+    "info_has_no_profile": true,
+    "stream_info_toggle": {
+      "shown": true,
+      "hidden": true,
+      "no_new_window": true,
+      "no_stream_info_window_attr": true,
+      "inline": true,
+      "persisted_false": true
+    },
+    "bottom_bar_children": 3,
+    "control_block_ok": true,
+    "mic_state_initial": [
+      "mic-icon",
+      "mic-off"
+    ],
+    "fullscreen": true,
+    "undecorated_call": true,
+    "minimize_call": true,
+    "minimal": {
+      "header_visible": false,
+      "panel_visible": true,
+      "geometry": [
+        0,
+        0,
+        1100,
+        720,
+        904,
+        176
+      ],
+      "panel_inside_window": true,
+      "size_unchanged": true,
+      "move_center": true,
+      "move_edge": false,
+      "move_panel": false,
+      "adaptive": {
+        "1100x700": "large",
+        "800x450": "medium",
+        "640x360": "compact",
+        "480x270": "compact",
+        "420x236": "tiny"
+      },
+      "adaptive_visibility": {
+        "1100x700": {
+          "title": true,
+          "minimal_button": true,
+          "info_visible": true
+        },
+        "800x450": {
+          "title": false,
+          "minimal_button": true,
+          "info_visible": true
+        },
+        "640x360": {
+          "title": false,
+          "minimal_button": true,
+          "info_visible": true
+        },
+        "480x270": {
+          "title": false,
+          "minimal_button": true,
+          "info_visible": true
+        },
+        "420x236": {
+          "title": false,
+          "minimal_button": false,
+          "info_visible": true
+        }
+      },
+      "rounded_content": true
+    },
+    "minimal_min_size": [
+      0,
+      0
+    ],
+    "minimal_natural_size": [
+      1280,
+      720
+    ],
+    "minimal_can_shrink": true,
+    "minimal_compact_ok": true,
+    "minimal_ok": true,
+    "recording_started": true,
+    "recording_preview": true,
+    "recording_info_text": "Камера: Integrated Camera: Integrated C\nПоток: 1280×720 · 30 FPS · MJPG\nCaps: image/jpeg, width=(int)1280, height=(int)720, framerate=(fraction)30/1, parsed=(boolean)true, pixel-aspect-ratio=(fraction)1/1, interlace-mode=(string)progressive, colorimetry=(string)2:4:5:1\nКодек: H.264 · MP4 (.mp4)\nФайл: 210.2 КиБ · Время: 00:01 · Битрейт: 866 Кбит/с\nЗвук: выкл",
+    "recording_info_updated": true,
+    "recording_stream_info_toggle": {
+      "hidden": true,
+      "shown": true
+    },
+    "audio_active": false,
+    "mp4": {
+      "valid": true,
+      "codec": "codec_name=h264\nwidth=1280\nheight=720\nr_frame_rate=25/1",
+      "probe": "codec_name=h264\nwidth=1280\nheight=720\nr_frame_rate=25/1"
+    },
+    "settings": true,
+    "settings_visible": true,
+    "settings_controls_missing": [],
+    "about_ok": true,
+    "about_link_uri": "https://github.com/otetswoo/camera_recorder",
+    "about_link_ok": true,
+    "settings_closed": true,
+    "settings_reopened": true
+  },
+  "files": [
+    "/tmp/.private/oldnetbook/camera-recorder-selftest-8c0p14c1/videos/camera-recorder-2026-12-24_21-09-54.mp4"
+  ],
+  "window": {
+    "width": 0,
+    "height": 0
+  },
+  "ok": true,
+  "message": "проверка завершена",
+  "finished": "2026-12-24T21:10:01"
+}

@@ -10,13 +10,13 @@ The current releases publish packages for `x86_64` only. The `install.sh` instal
 
 ## Latest release
 
-Version **0.3.3** is published in [GitHub Releases](https://github.com/otetswoo/camera_recorder/releases/tag/v0.3.3). The release provides `x86_64` packages:
+Version **0.4.0** is published in [GitHub Releases](https://github.com/otetswoo/camera_recorder/releases/tag/v0.4.0). The release provides `x86_64` packages:
 
-- [RPM package](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3-alt1.x86_64.rpm)
-- [DEB package](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder_0.3.3_amd64.deb)
-- [Flatpak bundle](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3.flatpak)
-- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3-x86_64.AppImage)
-- [SHA256SUMS](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/SHA256SUMS)
+- [RPM package](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder-0.4.0-alt1.x86_64.rpm)
+- [DEB package](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder_0.4.0_amd64.deb)
+- [Flatpak bundle](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder-0.4.0.flatpak)
+- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder-0.4.0-x86_64.AppImage)
+- [SHA256SUMS](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/SHA256SUMS)
 
 No remote package repository is provided; packages can also be built from the source tree as described in [Building from source](building.md#building-from-source).
 
@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/insta
 
 Installer requirements: ALT Linux; architecture `x86_64` or `aarch64` with a matching RPM published in the release (the current release publishes an `x86_64` RPM only); utilities `curl`, `python3`, `sha256sum`, `mktemp`, `rpm` and `apt-get`. Installing requires administrator rights via `sudo` or a root session.
 
-The script downloads the package to a temporary directory, verifies the HTTP status and file size, and checks the SHA-256 checksum when the release publishes one in a separate file or in the release description. If no checksum is available, it warns that the package integrity was not verified cryptographically; release v0.3.3 publishes `SHA256SUMS`. The package is installed with `apt-get install -y /path/to/package.rpm`; an explicitly allowed downgrade adds `-o APT::Get::allow-downgrade=true`.
+The script downloads the package to a temporary directory, verifies the HTTP status and file size, and checks the SHA-256 checksum when the release publishes one in a separate file or in the release description. If no checksum is available, it warns that the package integrity was not verified cryptographically; release v0.4.0 publishes `SHA256SUMS`. The package is installed with `apt-get install -y /path/to/package.rpm`; an explicitly allowed downgrade adds `-o APT::Get::allow-downgrade=true`.
 
 Additional installer modes:
 
@@ -60,7 +60,7 @@ To install an RPM manually, open the [latest release page](https://github.com/ot
 sudo apt-get install ./camera-recorder-<version>-alt<release>.<arch>.rpm
 ```
 
-Install the system dependencies listed on the [Requirements and supported platforms](building.md#requirements-and-supported-platforms) page as administrator. For background blur, also install `python3-module-numpy` and `python3-module-opencv`. The 0.3.3 RPM declares these dependencies, includes the full hicolor icon set (PNG 16/24/32/48/64/128/256 and scalable SVG) and updates the icon cache and desktop database on installation and removal.
+Install the system dependencies listed on the [Requirements and supported platforms](building.md#requirements-and-supported-platforms) page as administrator. For background blur, also install `python3-module-numpy` and `python3-module-opencv`. The 0.4.0 RPM declares these dependencies, includes the full hicolor icon set (PNG 16/24/32/48/64/128/256 and scalable SVG) and updates the icon cache and desktop database on installation and removal.
 
 ## DEB package (Debian/Ubuntu)
 
@@ -71,7 +71,7 @@ On Debian/Ubuntu, install the Python, GTK4 and GStreamer dependencies listed on 
 To install the Flatpak bundle from the release or a local build for the current user:
 
 ```sh
-flatpak install --user dist/camera-recorder-0.3.3.flatpak
+flatpak install --user dist/camera-recorder-0.4.0.flatpak
 ```
 
 Flatpak build details and sandbox permissions are described in [Building Flatpak](building.md#building-flatpak).
@@ -81,8 +81,8 @@ Flatpak build details and sandbox permissions are described in [Building Flatpak
 An AppImage can be made executable and started directly:
 
 ```sh
-chmod +x camera-recorder-0.3.3-x86_64.AppImage
-./camera-recorder-0.3.3-x86_64.AppImage
+chmod +x camera-recorder-0.4.0-x86_64.AppImage
+./camera-recorder-0.4.0-x86_64.AppImage
 ```
 
 The AppImage is **not fully self-contained**: it uses the system Python, PyGObject/GIR typelibs, GTK4 and GStreamer stack. The required system dependencies must be installed on the target machine; on a minimal system without GTK4, use the RPM, DEB or Flatpak instead.

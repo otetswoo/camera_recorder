@@ -47,6 +47,12 @@
     <control>pointing</control>
   </supports>
   <releases>
+    <release version="0.4.0" date="2026-12-24">
+      <description>
+        <p>New Modern Apple Hybrid interface: categorized settings, Interface section with light, dark and automatic theme, unified modern window header, recording timer and saved-file notification.</p>
+        <p xml:lang="ru">Новый основной интерфейс Modern Apple Hybrid: настройки по категориям, раздел «Интерфейс» с темой оформления, единая современная шапка окон, таймер записи и уведомление о сохранении файла.</p>
+      </description>
+    </release>
     <release version="0.3.3" date="2026-12-24">
       <description>
         <p>Added start and stop recording with the Space key.</p>

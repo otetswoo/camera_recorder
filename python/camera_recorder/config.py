@@ -28,6 +28,7 @@ MAX_BITRATE_KBPS = 20_000
 MIN_AUDIO_BITRATE_KBPS = 32
 MAX_AUDIO_BITRATE_KBPS = 512
 CONTAINERS = ("mp4", "mkv", "webm")
+THEMES = ("auto", "light", "dark")
 VIDEO_CODECS = ("auto", "h264", "hevc", "vp9", "av1")
 AUDIO_CODECS = ("aac", "opus")
 
@@ -103,6 +104,7 @@ class StoredFocus:
 class Config:
     schema_version: int = SCHEMA_VERSION
     language: str = "auto"
+    theme: str = "auto"
     camera: str | None = None
     profile: str = PROFILE_STANDARD
     profile_modified: bool = False
@@ -136,6 +138,7 @@ class Config:
 
     def normalize(self) -> None:
         self.language = normalize_language(self.language)
+        self.theme = normalize_theme(self.theme)
         self.profile = normalize_profile(self.profile)
         self.width = _clamp(self.width, 160, 7680)
         self.height = _clamp(self.height, 120, 4320)
@@ -206,6 +209,7 @@ class Config:
         data: dict[str, Any] = {
             "schema-version": SCHEMA_VERSION,
             "language": self.language,
+            "theme": self.theme,
             "camera": self.camera,
             "profile": self.profile,
             "profile-modified": self.profile_modified,
@@ -257,6 +261,7 @@ class Config:
         config = cls(
             schema_version=raw_version,
             language=normalize_language(data.get("language", data.get("language-code", "auto"))),
+            theme=normalize_theme(data.get("theme", data.get("appearance", "auto"))),
             camera=_optional_str(data.get("camera")),
             profile=normalize_profile(data.get("profile")),
             profile_modified=bool(data.get("profile-modified", False)),
@@ -386,6 +391,11 @@ def _optional_str(value: Any) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def normalize_theme(value: str | None) -> str:
+    key = str(value or "").strip().lower()
+    return key if key in THEMES else "auto"
 
 
 def _clamp(value: int, minimum: int, maximum: int) -> int:

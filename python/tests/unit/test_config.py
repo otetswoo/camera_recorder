@@ -8,6 +8,7 @@ from camera_recorder.config import Config, SCHEMA_VERSION, StoredFocus, StoredPr
 def test_defaults():
     config = Config()
     assert config.schema_version == SCHEMA_VERSION == 2
+    assert config.theme == "auto"
     assert config.profile == "standard"
     assert config.width == 1280 and config.height == 720
     assert config.video_codec == "auto" and config.container == "mp4"
@@ -16,6 +17,7 @@ def test_defaults():
 
 def test_roundtrip_and_per_camera(tmp_path):
     config = Config(camera="usb-test:0000-fixture", profile="high", audio_enabled=True,
+                    theme="dark",
                     video_codec="hevc", container="mkv", audio_codec="opus", audio_bitrate_kbps=96)
     config.camera_profiles["cam"] = StoredProfile(
         "standard", 640, 480, 25, False, 800, "YUYV", True
@@ -31,6 +33,7 @@ def test_roundtrip_and_per_camera(tmp_path):
     assert loaded.audio_enabled is True
     assert loaded.video_codec == "hevc" and loaded.container == "mkv"
     assert loaded.audio_codec == "opus" and loaded.audio_bitrate_kbps == 96
+    assert loaded.theme == "dark"
     stored = loaded.camera_profiles["cam"]
     assert (stored.width, stored.height, stored.format, stored.manual) == (640, 480, "YUYV", True)
     assert stored.bitrate_kbps == 800
@@ -58,6 +61,16 @@ def test_unknown_fields_survive(tmp_path):
     assert config.extra["future-field"] == {"x": 1}
     config.save(path)
     assert json.loads(path.read_text(encoding="utf-8"))["future-field"] == {"x": 1}
+
+
+def test_theme_is_normalized():
+    assert Config(theme="light").normalize() is None
+    config = Config(theme="light")
+    config.normalize()
+    assert config.theme == "light"
+    config.theme = "unknown"
+    config.normalize()
+    assert config.theme == "auto"
 
 
 def test_values_are_normalized(tmp_path):

@@ -19,7 +19,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
 from .. import APP_NAME, APP_ID, PROJECT_URL, __version__
-from ..config import Config, StoredFocus
+from ..config import Config, StoredFocus, normalize_theme
 from ..video import compatibility, encoders
 from ..video.profiles import (
     PROFILE_ORDER,
@@ -32,6 +32,7 @@ from ..video.profiles import (
     available_resolutions,
     normalize_profile,
 )
+from . import pilot
 from .widgets import dropdown, level_bar, section
 
 log = logging.getLogger(__name__)
@@ -51,7 +52,9 @@ class SettingsWindow(Gtk.Window):
         self._container_keys = ["mp4", "mkv", "webm"]
         self._audio_codec_keys = ["aac", "opus"]
         self._language_keys = ["auto", "ru", "en"]
+        self._theme_keys = ["auto", "light", "dark"]
         self._static_labels: list[tuple[Gtk.Label, str]] = []
+        self._section_labels: list[tuple[Gtk.Label, str]] = []
         self._resolutions: list[tuple[int, int]] = []
         self._formats: list[str] = []
         self._rates: list[int] = []
@@ -67,8 +70,10 @@ class SettingsWindow(Gtk.Window):
         self.connect("destroy", self._on_destroy)
 
         scroller = Gtk.ScrolledWindow(hexpand=True, vexpand=True)
+        self.scroller = scroller
         self.set_child(scroller)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.content_box = box
         box.set_margin_top(18)
         box.set_margin_bottom(18)
         box.set_margin_start(18)
@@ -91,6 +96,19 @@ class SettingsWindow(Gtk.Window):
         )
         self.language_hint.add_css_class("hint")
         box.append(self.language_hint)
+
+        self.theme_dropdown = dropdown(
+            [_('Автоматически'), _('Светлый'), _('Тёмный')]
+        )
+        self.theme_dropdown.connect("notify::selected", self._on_theme)
+        box.append(self._row(_('Тема оформления'), self.theme_dropdown))
+        self.theme_hint = Gtk.Label(
+            label=_('Изменение темы применяется сразу.'),
+            xalign=0,
+            wrap=True,
+        )
+        self.theme_hint.add_css_class("hint")
+        box.append(self.theme_hint)
 
         # --- камера -------------------------------------------------------
         box.append(self._section(_('Камера')))
@@ -280,16 +298,19 @@ class SettingsWindow(Gtk.Window):
         self._language_listener = self._retranslate
         register_listener(self._language_listener)
         self.refresh()
+        pilot.setup_settings_window(self)
 
     def _section(self, text) -> Gtk.Label:
         key = msgid_of(text)
         label = section(_(key))
         self._static_labels.append((label, key))
+        self._section_labels.append((label, key))
         return label
 
     def _row(self, text, widget: Gtk.Widget, expand: bool = False) -> Gtk.Box:
         key = msgid_of(text)
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        row.add_css_class("setting-row")
         label = Gtk.Label(label=_(key), xalign=0)
         self._static_labels.append((label, key))
         if expand:
@@ -299,6 +320,7 @@ class SettingsWindow(Gtk.Window):
         else:
             label.set_hexpand(True)
             widget.set_halign(Gtk.Align.END)
+        widget.set_valign(Gtk.Align.CENTER)
         row.append(label)
         row.append(widget)
         return row
@@ -336,6 +358,11 @@ class SettingsWindow(Gtk.Window):
                 Gtk.StringList.new([_('Автоматически'), _('Русский'), "English"])
             )
             self.language_dropdown.set_selected(max(0, selected))
+            theme_selected = self.theme_dropdown.get_selected()
+            self.theme_dropdown.set_model(
+                Gtk.StringList.new([_('Автоматически'), _('Светлый'), _('Тёмный')])
+            )
+            self.theme_dropdown.set_selected(max(0, min(2, theme_selected)))
             quality = self.blur_quality.get_selected()
             self.blur_quality.set_model(
                 Gtk.StringList.new(
@@ -346,6 +373,7 @@ class SettingsWindow(Gtk.Window):
         finally:
             self._updating = False
         self.language_hint.set_text(_('Изменение языка применяется сразу.'))
+        self.theme_hint.set_text(_('Изменение темы применяется сразу.'))
         self.choose_folder_button.set_label(_('Выбрать…'))
         self.show_stream_info.set_tooltip_text(
             _('Показывать техническую информацию о потоке в главном окне')
@@ -447,6 +475,12 @@ class SettingsWindow(Gtk.Window):
                 )
             except ValueError:
                 self.language_dropdown.set_selected(0)
+            try:
+                self.theme_dropdown.set_selected(
+                    self._theme_keys.index(normalize_theme(config.theme))
+                )
+            except ValueError:
+                self.theme_dropdown.set_selected(0)
             effective = current_language()
             native = _('Русский') if effective == "ru" else "English"
             self.language_effective_label.set_text(
@@ -800,6 +834,7 @@ class SettingsWindow(Gtk.Window):
         box.set_margin_start(14)
         box.set_margin_end(14)
         dialog.set_child(box)
+        pilot.setup_dialog(dialog)
         hint = Gtk.Label(
             label=_('Камера поддерживает только перечисленные разрешения:\n{}').format(supported),
             xalign=0,
@@ -1009,6 +1044,32 @@ class SettingsWindow(Gtk.Window):
         else:
             self.main.config.language = key
             set_language(key)
+            self.refresh()
+        return False
+
+    def _on_theme(self, widget: Gtk.DropDown, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        index = widget.get_selected()
+        if not (0 <= index < len(self._theme_keys)):
+            return
+        key = self._theme_keys[index]
+        GLib.idle_add(self._apply_theme_selection, key)
+
+    def _apply_theme_selection(self, key: str) -> bool:
+        if self._disposed:
+            return False
+        method = getattr(self.main, "set_theme_setting", None)
+        if callable(method):
+            method(key)
+        else:
+            self.main.config.theme = normalize_theme(key)
+            try:
+                from . import pilot
+
+                pilot.apply_theme(self, self.main.config.theme)
+            except Exception:  # noqa: BLE001
+                pass
             self.refresh()
         return False
 

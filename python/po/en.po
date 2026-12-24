@@ -1405,3 +1405,18 @@ msgstr "Language changes apply immediately."
 
 msgid "Фактический язык: {}"
 msgstr "Effective language: {}"
+
+msgid "Тема оформления"
+msgstr "Appearance"
+
+msgid "Светлый"
+msgstr "Light"
+
+msgid "Тёмный"
+msgstr "Dark"
+
+msgid "Изменение темы применяется сразу."
+msgstr "Theme changes apply immediately."
+
+msgid "Файл сохранен {}"
+msgstr "File saved {}"

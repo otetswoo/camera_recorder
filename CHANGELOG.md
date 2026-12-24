@@ -11,6 +11,17 @@
 со следующих релизов используется тег `vMAJOR.MINOR.PATCH`; исторический тег `0.3.0`
 сохранён без изменений.
 
+### 0.4.0 — 2026-12-24
+
+- Основной интерфейс переработан в стиле Modern Apple Hybrid: предпросмотр — главный элемент, тёмная плавающая капсула управления, аккуратная типографика и адаптивная компоновка.
+- Настройки разбиты на 8 категорий и показывают одну страницу за раз; раздел «Интерфейс» (язык интерфейса и тема оформления) расположен перед «О приложении».
+- Добавлена тема оформления (Автоматически / Светлый / Тёмный), сохраняемая в `config.json` (поле `theme`) и применяемая без перезапуска; исправлено переключение темы и устаревшее оформление элементов.
+- Главное окно, настройки и диалоги получили единую современную шапку `Gtk.HeaderBar`; окно настроек больше не использует устаревшую рамку.
+- Добавлен таймер длительности записи в капсуле и минималистичной панели, а также всплывающее уведомление «Файл сохранен {путь}» после сохранения видео.
+- Улучшен подбор иконок (резервные варианты для микрофона и минималистичного режима); изолированный запуск сохраняет пользовательскую тему иконок.
+- Пилотные варианты A и B удалены; вариант C стал основным интерфейсом приложения.
+- Обновлены README, скриншоты, метаданные пакетов и локализация RU/EN.
+
 ### 0.3.3 — 2026-12-24
 
 - Добавлены запуск и остановка записи клавишей «Пробел» в главном окне и в минималистичном режиме.
@@ -122,6 +133,17 @@
 All notable user-visible changes to Camera Recorder are documented here. Versions follow
 [Semantic Versioning](https://semver.org/). Starting with subsequent releases, Git tags use
 the `vMAJOR.MINOR.PATCH` format; the historical `0.3.0` tag is preserved unchanged.
+
+### 0.4.0 — 2026-12-24
+
+- Reworked the main interface in the Modern Apple Hybrid style: the preview stays central, with a dark floating control capsule, restrained typography and an adaptive layout.
+- Settings are split into 8 categories shown one page at a time; the Interface section (language and appearance theme) sits before About.
+- Added the appearance theme (Automatic / Light / Dark), persisted in `config.json` (`theme`) and applied without a restart; fixed theme switching and stale element styling.
+- The main window, Settings and dialogs now share a modern `Gtk.HeaderBar`; the Settings window no longer uses the outdated frame.
+- Added a recording duration timer in the capsule and minimal panel, plus a saved-file popup notification “File saved {path}”.
+- Improved icon fallback (microphone and minimal mode); isolated runs now preserve the user icon theme.
+- Removed pilot variants A and B; variant C became the main application interface.
+- Updated README, screenshots, package metadata and RU/EN localization.
 
 ### 0.3.3 — 2026-12-24
 

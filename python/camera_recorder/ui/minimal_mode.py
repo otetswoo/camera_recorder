@@ -9,7 +9,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402
 
 from .mic_state import apply_mic_state
-from .widgets import record_button
+from .widgets import format_duration, record_button
 
 
 class MinimalPanel(Gtk.Box):
@@ -48,10 +48,12 @@ class MinimalPanel(Gtk.Box):
         self._recording = bool(recording)
         self.indicator.set_visible(recording)
         if recording:
+            self.indicator.set_label(f"● {format_duration(elapsed)}")
             self.record.add_css_class("recording")
             self.record.set_label("■")
             self.record.set_tooltip_text(_('Остановить запись'))
         else:
+            self.indicator.set_label("●")
             self.record.remove_css_class("recording")
             self.record.set_label("●")
             self.record.set_tooltip_text(_('Начать запись'))

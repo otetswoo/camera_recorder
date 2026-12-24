@@ -1,0 +1,22 @@
+{
+  "status": "OK",
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "actions": 21,
+      "diagnostics": [],
+      "issues": []
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "actions": 21,
+      "diagnostics": [],
+      "issues": []
+    }
+  ],
+  "overflow": [],
+  "network": "blocked",
+  "interactions": "scripted assertions only"
+}

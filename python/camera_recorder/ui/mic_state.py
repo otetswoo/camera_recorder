@@ -51,23 +51,34 @@ def apply_mic_state(image, state: str, tooltip: str) -> None:
         image.remove_css_class(f"mic-{name}")
     image.add_css_class("mic-icon")
     image.add_css_class(f"mic-{state}")
-    active_icon = "audio-input-microphone"
+    from .widgets import resolve_icon_name
+
     if state == MIC_ACTIVE:
-        icon_name = active_icon
-        display = image.get_display() if hasattr(image, "get_display") else None
-        if display is not None:
-            try:
-                import gi
-                gi.require_version("Gtk", "4.0")
-                from gi.repository import Gtk
-                if not Gtk.IconTheme.get_for_display(display).has_icon(active_icon):
-                    icon_name = "audio-input-microphone-symbolic"
-            except Exception:  # noqa: BLE001
-                icon_name = "audio-input-microphone-symbolic"
+        icon_name = resolve_icon_name(
+            "audio-input-microphone",
+            (
+                "audio-input-microphone-symbolic",
+                "microphone",
+                "microphone-symbolic",
+            ),
+        )
     elif state == MIC_IDLE:
-        icon_name = "audio-input-microphone-symbolic"
+        icon_name = resolve_icon_name(
+            "audio-input-microphone-symbolic",
+            ("audio-input-microphone", "microphone-symbolic", "microphone"),
+        )
     else:
-        icon_name = "audio-input-microphone-muted-symbolic"
+        icon_name = resolve_icon_name(
+            "audio-input-microphone-muted-symbolic",
+            (
+                "audio-input-microphone-muted",
+                "microphone-muted-symbolic",
+                "audio-input-microphone-symbolic",
+                "audio-input-microphone",
+                "microphone-symbolic",
+                "microphone",
+            ),
+        )
     image.set_from_icon_name(icon_name)
     image.set_tooltip_text(tooltip)
     image.set_visible(True)

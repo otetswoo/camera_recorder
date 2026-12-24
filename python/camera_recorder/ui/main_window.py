@@ -30,7 +30,7 @@ from ..camera.device import CameraDevice
 from ..camera.discovery import discover_cameras, signature
 from ..camera.focus_worker import FocusWorker
 from ..camera.v4l2 import FocusCapabilities
-from ..config import Config, StoredFocus, StoredProfile
+from ..config import Config, StoredFocus, StoredProfile, normalize_theme
 from ..effects.background_blur import BlurSettings, blur_available
 from ..utils.paths import human_bytes
 from ..video import compatibility, encoders
@@ -50,6 +50,7 @@ from ..video.profiles import (
     resolve_manual_mode,
 )
 from ..video.session import RecordingPipeline, RecordingPipelineError, SessionOptions
+from . import pilot
 from .minimal_mode import MinimalPanel
 from .geometry import (
     EDGE_DRAG_MARGIN,
@@ -107,6 +108,9 @@ class MainWindow(Gtk.ApplicationWindow):
         self._status_token = 0
         self._status_timeout_id = 0
         self._status_message = None
+        self._save_toast_token = 0
+        self._save_toast_timeout_id = 0
+        self._save_toast_message = None
         self._level_smoothed = 0.0
         self._last_peak_db = -60.0
         self._level_updated_at = 0.0
@@ -140,6 +144,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.add_css_class("camera-window")
         install_css()
         self._build_ui()
+        pilot.setup_main_window(self, theme=self.config.theme)
         self._language_listener = self._retranslate_ui
         register_listener(self._language_listener)
         self.connect("close-request", self._on_close)
@@ -217,6 +222,19 @@ class MainWindow(Gtk.ApplicationWindow):
         self.status_label.set_margin_end(14)
         self.status_label.set_visible(False)
         self.overlay.add_overlay(self.status_label)
+
+        self.save_notification = Gtk.Label(label="", xalign=0.5)
+        self.save_notification.add_css_class("save-toast")
+        self.save_notification.set_wrap(True)
+        self.save_notification.set_max_width_chars(70)
+        self.save_notification.set_natural_wrap_mode(Gtk.NaturalWrapMode.WORD)
+        self.save_notification.set_halign(Gtk.Align.CENTER)
+        self.save_notification.set_valign(Gtk.Align.END)
+        self.save_notification.set_margin_bottom(96)
+        self.save_notification.set_margin_start(20)
+        self.save_notification.set_margin_end(20)
+        self.save_notification.set_visible(False)
+        self.overlay.add_overlay(self.save_notification)
 
         self.bottom_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         self.bottom_bar.add_css_class("bottom-bar")
@@ -836,7 +854,7 @@ class MainWindow(Gtk.ApplicationWindow):
             if error is not None:
                 self.show_message(_('Ошибка остановки записи: {}').format(error), error=True)
             elif result is not None:
-                self.show_message(_('Сохранено: {}').format(result))
+                self.show_save_notification(str(result))
                 log.info("пользователю доступен файл: %s", result)
             if self.settings_window is not None:
                 self.settings_window.refresh()
@@ -851,6 +869,8 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _update_recording_ui(self, recording: bool) -> None:
         self.indicator.set_visible(recording)
+        if not recording:
+            self.indicator.set_label("●")
         self.minimal_panel.set_recording(recording, self.recorder.elapsed if self.recorder else 0)
         self.camera_dropdown.set_sensitive(not recording and not self._busy)
         if recording:
@@ -908,8 +928,10 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _update_recording_info(self, elapsed: float) -> None:
         if self.recorder is None:
+            self.indicator.set_label("●")
             self._update_idle_info()
             return
+        self.indicator.set_label(f"● {format_duration(elapsed)}")
         self._update_info_label(elapsed=elapsed)
 
     def _update_audio_indicator(self) -> None:
@@ -1686,6 +1708,18 @@ class MainWindow(Gtk.ApplicationWindow):
         set_language(key)
         self._save_config()
 
+    def set_theme_setting(self, value: str) -> None:
+        key = normalize_theme(value)
+        self.config.theme = key
+        self._save_config()
+        pilot.apply_theme(self, key)
+        if self.settings_window is not None:
+            pilot.apply_theme(self.settings_window, key)
+            dialog = getattr(self.settings_window, "_custom_dialog", None)
+            if dialog is not None:
+                pilot.apply_theme(dialog, key)
+            self.settings_window.refresh()
+
     def _retranslate_ui(self) -> None:
         if self._closing:
             return
@@ -1717,6 +1751,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 for device in self.audio_devices
             ]
         self._render_status_message()
+        self._render_save_notification()
         self._update_audio_indicator()
         self._update_info_label()
         if self.settings_window is not None:
@@ -1944,6 +1979,7 @@ class MainWindow(Gtk.ApplicationWindow):
             {"large": 44, "medium": 38, "compact": 30, "tiny": 24}[state]
         )
         self.minimal_panel.set_adaptive(state)
+        pilot.apply_adaptive_state(self, state)
         self._update_info_label()
         self._update_audio_indicator()
 
@@ -1971,6 +2007,28 @@ class MainWindow(Gtk.ApplicationWindow):
         if token == self._status_token and not self._closing:
             self.status_label.set_visible(False)
             self._status_message = None
+        return False
+
+    def show_save_notification(self, path: str) -> None:
+        """Всплывающее уведомление о сохранённом видео."""
+        self._save_toast_token += 1
+        token = self._save_toast_token
+        self._save_toast_message = _('Файл сохранен {}').format(path)
+        self._render_save_notification()
+        self.save_notification.set_visible(True)
+        if self._save_toast_timeout_id:
+            GLib.source_remove(self._save_toast_timeout_id)
+        self._save_toast_timeout_id = GLib.timeout_add_seconds(10, self._hide_save_notification, token)
+
+    def _render_save_notification(self) -> None:
+        if self._save_toast_message is not None:
+            self.save_notification.set_text(render_message(self._save_toast_message))
+
+    def _hide_save_notification(self, token: int) -> bool:
+        self._save_toast_timeout_id = 0
+        if token == self._save_toast_token and not self._closing:
+            self.save_notification.set_visible(False)
+            self._save_toast_message = None
         return False
 
     # ------------------------------------------------------------- monitoring
@@ -2053,7 +2111,7 @@ class MainWindow(Gtk.ApplicationWindow):
         return False
 
     def _shutdown(self) -> None:
-        for attribute in ("_timer_id", "_size_id", "_status_timeout_id"):
+        for attribute in ("_timer_id", "_size_id", "_status_timeout_id", "_save_toast_timeout_id"):
             timeout_id = getattr(self, attribute, 0)
             if timeout_id:
                 GLib.source_remove(timeout_id)

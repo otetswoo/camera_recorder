@@ -166,17 +166,45 @@ CSS = """
     padding: 12px;
 }
 .about-title { font-weight: bold; font-size: 16px; }
+.save-toast {
+    background-color: alpha(#1d1d1f, 0.94);
+    color: #ffffff;
+    padding: 10px 16px;
+    border-radius: 12px;
+    border: 1px solid alpha(#ffffff, 0.14);
+    font-size: 13px;
+    box-shadow: 0 6px 24px alpha(#000000, 0.30);
+}
+.record-indicator { font-feature-settings: "tnum"; }
 """
 
 
+_css_provider = None
+
+
 def install_css() -> None:
-    provider = Gtk.CssProvider()
-    provider.load_from_data(CSS.encode("utf-8"))
+    """Загружает (или перезагружает) базовый и пилотный CSS одним провайдером."""
+    global _css_provider
+    from .pilot import active_variant, pilot_css
+
+    css = CSS
+    variant = active_variant()
+    if variant:
+        css = CSS + "\n" + pilot_css(variant)
     display = Gdk.Display.get_default()
-    if display is not None:
+    if display is None:
+        return
+    if _css_provider is None:
+        _css_provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(
-            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            display, _css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
+    _css_provider.load_from_data(css.encode("utf-8"))
+
+
+def refresh_css() -> None:
+    """Перезагружает CSS после смены темы, чтобы не оставалось старых цветов."""
+    install_css()
 
 
 def format_duration(seconds: float) -> str:
@@ -188,8 +216,37 @@ def format_duration(seconds: float) -> str:
     return f"{minutes:02d}:{secs:02d}"
 
 
+_ICON_FALLBACKS = {
+    "view-fullscreen-symbolic": (
+        "view-fullscreen",
+        "zoom-fit-best-symbolic",
+        "view-restore-symbolic",
+    ),
+    "emblem-system-symbolic": ("emblem-system",),
+}
+
+
+def resolve_icon_name(icon_name: str, fallbacks: tuple[str, ...] = ()) -> str:
+    """Выбирает первую доступную иконку в текущей теме, чтобы не было заглушек."""
+    display = Gdk.Display.get_default()
+    if display is None:
+        return icon_name
+    try:
+        theme = Gtk.IconTheme.get_for_display(display)
+    except Exception:  # noqa: BLE001 - тема может быть недоступна до инициализации
+        return icon_name
+    for name in (icon_name,) + tuple(fallbacks):
+        try:
+            if theme.has_icon(name):
+                return name
+        except Exception:  # noqa: BLE001
+            continue
+    return icon_name
+
+
 def icon_button(icon_name: str, tooltip: str) -> Gtk.Button:
-    button = Gtk.Button.new_from_icon_name(icon_name)
+    resolved = resolve_icon_name(icon_name, _ICON_FALLBACKS.get(icon_name, ()))
+    button = Gtk.Button.new_from_icon_name(resolved)
     button.set_tooltip_text(tooltip)
     button.add_css_class("flat")
     return button

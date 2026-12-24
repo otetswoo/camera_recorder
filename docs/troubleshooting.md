@@ -5,7 +5,7 @@
 ## Known limitations
 
 - The published GitHub releases contain `x86_64` packages only; other architectures and distributions are not covered by those assets. The `install.sh` installer cannot install on an architecture for which the release has no RPM.
-- The current release (v0.3.3) publishes `SHA256SUMS`; the installer verifies package integrity against it when available.
+- The current release (v0.4.0) publishes `SHA256SUMS`; the installer verifies package integrity against it when available.
 - Native Xorg (without XWayland), KDE Plasma, XFCE4 and ALT Education 11.2 are not verified in the available test environment. Their compatibility is addressed in the source and package metadata, but they remain untested until tested on target machines.
 - Visual background-blur verification with a person in frame has not been performed.
 - Actual mouse dragging of the minimalist window in GNOME Wayland is not automated; unit tests cover the `Gdk.Toplevel.begin_move` predicate and call path. Manual resizing across all adaptive ranges and the `tiny` state were not tested with a mouse; outer window corners depend on the compositor.

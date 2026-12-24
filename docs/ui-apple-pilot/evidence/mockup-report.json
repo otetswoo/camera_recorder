@@ -1,0 +1,26 @@
+{
+  "file": "/mnt/files/projects/camera_recorder/docs/ui-apple-pilot/mockups/index.html",
+  "revision": "42:40696883:59762:1798134988111257484:1798134988111257484",
+  "overflow": [],
+  "unchangedChecks": 0,
+  "status": "OK",
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "actions": 21,
+      "diagnostics": [],
+      "issues": []
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "actions": 21,
+      "diagnostics": [],
+      "issues": []
+    }
+  ],
+  "issues": [],
+  "network": "blocked",
+  "interactions": "scripted assertions only"
+}
