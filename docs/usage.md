@@ -42,7 +42,7 @@ python3 -m camera_recorder --reset-config
 
 ## Graphical interface
 
-In the graphical interface, select a camera and optionally a microphone, then open Settings to choose the profile, resolution, frame rate, input format, video and audio parameters, focus and background blur. The record button starts and stops recording to the selected folder. `F11` toggles the minimalist window mode, and `Esc` returns to the normal mode. Changing the camera, profile or mode is blocked during recording.
+In the graphical interface, select a camera and optionally a microphone, then open Settings to choose the profile, resolution, frame rate, input format, video and audio parameters, focus and background blur. The record button starts and stops recording to the selected folder; the `Space` key does the same. `F11` toggles the minimalist window mode, and `Esc` returns to the normal mode. Changing the camera, profile or mode is blocked during recording.
 
 ### Optional blur dependencies
 

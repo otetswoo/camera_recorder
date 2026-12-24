@@ -62,6 +62,14 @@ from .widgets import format_duration, icon_button, install_css, record_button
 
 log = logging.getLogger(__name__)
 
+_SPACE_MODIFIERS = (
+    Gdk.ModifierType.CONTROL_MASK
+    | Gdk.ModifierType.ALT_MASK
+    | Gdk.ModifierType.SHIFT_MASK
+    | Gdk.ModifierType.SUPER_MASK
+    | Gdk.ModifierType.META_MASK
+)
+
 
 def _shorten_label(text: str, limit: int) -> str:
     if len(text) <= limit:
@@ -90,6 +98,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._recording = False
         self._closing = False
         self._minimal = False
+        self._space_pressed = False
         self._updating_camera = False
         self._discovering = False
         self._rescan_id = 0
@@ -236,7 +245,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
         controller = Gtk.EventControllerKey.new()
         controller.connect("key-pressed", self._on_key)
+        controller.connect("key-released", self._on_key_released)
         self.add_controller(controller)
+        self.connect("notify::is-active", self._on_active_changed)
 
         # Перемещение минималистичного окна штатным GDK-механизмом. CAPTURE
         # позволяет увидеть нажатие раньше кнопок, но событие не забирается,
@@ -1873,7 +1884,26 @@ class MainWindow(Gtk.ApplicationWindow):
         if keyval == Gdk.KEY_Escape and self._minimal:
             self.set_minimal(False)
             return True
+        if keyval == Gdk.KEY_space:
+            if _state & _SPACE_MODIFIERS:
+                return False
+            if self._space_pressed:
+                return True
+            self._space_pressed = True
+            focus = self.get_focus()
+            if focus is not None and self._is_interactive_widget(focus):
+                return False
+            self.toggle_recording()
+            return True
         return False
+
+    def _on_key_released(self, _controller, keyval, _keycode, _state) -> None:
+        if keyval == Gdk.KEY_space:
+            self._space_pressed = False
+
+    def _on_active_changed(self, *_args) -> None:
+        if not self.is_active():
+            self._space_pressed = False
 
     def _check_size(self) -> bool:
         self._apply_adaptive_state(self.get_width(), self.get_height())

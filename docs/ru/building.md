@@ -68,7 +68,7 @@ DEB и AppImage включают необязательный каталог ven
 ./python/scripts/build-flatpak.sh
 ```
 
-Скрипту нужны `flatpak` и runtime `org.gnome.Platform//48`; результат — `dist/camera-recorder-0.3.2.flatpak`. Sandbox Flatpak использует Wayland с резервным X11, сокет PulseAudio для микрофона, `--device=all` для V4L2 `/dev/video*` (отдельного V4L2-разрешения Flatpak нет) и `--filesystem=xdg-videos`. Camera Portal не используется GStreamer `v4l2src`; без `--device=all` или рабочего портала камера недоступна, и приложение сообщает об ошибке, а не завершается аварийно.
+Скрипту нужны `flatpak` и runtime `org.gnome.Platform//48`; результат — `dist/camera-recorder-0.3.3.flatpak`. Sandbox Flatpak использует Wayland с резервным X11, сокет PulseAudio для микрофона, `--device=all` для V4L2 `/dev/video*` (отдельного V4L2-разрешения Flatpak нет) и `--filesystem=xdg-videos`. Camera Portal не используется GStreamer `v4l2src`; без `--device=all` или рабочего портала камера недоступна, и приложение сообщает об ошибке, а не завершается аварийно.
 
 ## Проверка исходников
 

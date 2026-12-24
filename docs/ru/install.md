@@ -4,7 +4,7 @@
 
 # Установка Camera Recorder
 
-Camera Recorder — приложение для предпросмотра веб-камеры и записи видео со звуком в Linux. Текущая версия исходников — **0.3.2**. Репозиторий проекта: <https://github.com/otetswoo/camera_recorder>.
+Camera Recorder — приложение для предпросмотра веб-камеры и записи видео со звуком в Linux. Текущая версия исходников — **0.3.3**. Репозиторий проекта: <https://github.com/otetswoo/camera_recorder>.
 
 ## Требования
 
@@ -22,12 +22,13 @@ Camera Recorder — приложение для предпросмотра ве�
 
 ## Установка
 
-Последний опубликованный релиз — **v0.3.2** (опубликован 2026-12-18): [страница релиза v0.3.2](https://github.com/otetswoo/camera_recorder/releases/tag/v0.3.2). В релизе доступны пакеты для x86_64:
+Последний опубликованный релиз — **v0.3.3** (опубликован 2026-12-24): [страница релиза v0.3.3](https://github.com/otetswoo/camera_recorder/releases/tag/v0.3.3). В релизе доступны пакеты для x86_64:
 
-- [RPM-пакет](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder-0.3.2-alt1.x86_64.rpm)
-- [DEB-пакет](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder_0.3.2_amd64.deb)
-- [Flatpak-пакет](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder-0.3.2.flatpak)
-- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder-0.3.2-x86_64.AppImage)
+- [RPM-пакет](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3-alt1.x86_64.rpm)
+- [DEB-пакет](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder_0.3.3_amd64.deb)
+- [Flatpak-пакет](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3.flatpak)
+- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3-x86_64.AppImage)
+- [SHA256SUMS](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/SHA256SUMS)
 
 Удалённый репозиторий пакетов не предоставляется; пакеты также можно собрать из исходников, как описано в разделе [Сборка из исходников](building.md).
 
@@ -56,7 +57,7 @@ curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/insta
 - утилиты `curl`, `python3`, `sha256sum`, `mktemp`, `rpm` и `apt-get`;
 - права администратора через `sudo` или сеанс root.
 
-Скрипт скачивает пакет во временный каталог, проверяет HTTP-статус и размер файла, а также SHA-256, если релиз публикует контрольную сумму в отдельном файле или описании. Если контрольная сумма отсутствует, скрипт предупреждает, что целостность пакета криптографически не проверялась; в релизе v0.3.2 опубликованного файла контрольных сумм нет. Установка выполняется командой `apt-get install -y /путь/к/пакету.rpm`; при явно разрешённом понижении версии добавляется опция `-o APT::Get::allow-downgrade=true`.
+Скрипт скачивает пакет во временный каталог, проверяет HTTP-статус и размер файла, а также SHA-256, если релиз публикует контрольную сумму в отдельном файле или описании. Если контрольная сумма отсутствует, скрипт предупреждает, что целостность пакета криптографически не проверялась; в релизе v0.3.3 опубликован файл `SHA256SUMS`. Установка выполняется командой `apt-get install -y /путь/к/пакету.rpm`; при явно разрешённом понижении версии добавляется опция `-o APT::Get::allow-downgrade=true`.
 
 Дополнительные режимы установщика:
 
@@ -82,7 +83,7 @@ curl -fsSL https://raw.githubusercontent.com/otetswoo/camera_recorder/main/insta
 sudo apt-get install ./camera-recorder-<версия>-alt<выпуск>.<архитектура>.rpm
 ```
 
-Системные зависимости для ALT Linux перечислены в разделе [Требования к окружению](building.md#требования-к-окружению). RPM-пакет 0.3.2 объявляет зависимости для размытия фона (`python3-module-numpy` и `python3-module-opencv`), включает полный набор иконок hicolor (PNG 16/24/32/48/64/128/256 и масштабируемые SVG) и обновляет кэш иконок и базу desktop-файлов при установке и удалении.
+Системные зависимости для ALT Linux перечислены в разделе [Требования к окружению](building.md#требования-к-окружению). RPM-пакет 0.3.3 объявляет зависимости для размытия фона (`python3-module-numpy` и `python3-module-opencv`), включает полный набор иконок hicolor (PNG 16/24/32/48/64/128/256 и масштабируемые SVG) и обновляет кэш иконок и базу desktop-файлов при установке и удалении.
 
 ### Установка DEB (Debian/Ubuntu)
 
@@ -93,7 +94,7 @@ sudo apt-get install ./camera-recorder-<версия>-alt<выпуск>.<арх�
 Чтобы установить Flatpak-пакет из релиза или локальной сборки для текущего пользователя:
 
 ```sh
-flatpak install --user dist/camera-recorder-0.3.2.flatpak
+flatpak install --user dist/camera-recorder-0.3.3.flatpak
 ```
 
 ### Запуск AppImage
@@ -101,8 +102,8 @@ flatpak install --user dist/camera-recorder-0.3.2.flatpak
 AppImage можно сделать исполняемым и запустить напрямую:
 
 ```sh
-chmod +x camera-recorder-0.3.2-x86_64.AppImage
-./camera-recorder-0.3.2-x86_64.AppImage
+chmod +x camera-recorder-0.3.3-x86_64.AppImage
+./camera-recorder-0.3.3-x86_64.AppImage
 ```
 
 AppImage **не является полностью автономным**: он использует системный стек Python, PyGObject/GIR, GTK4 и GStreamer. Необходимые системные зависимости должны быть установлены на целевой машине; на минимальной системе без GTK4 используйте RPM, DEB или Flatpak.

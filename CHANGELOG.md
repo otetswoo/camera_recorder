@@ -11,6 +11,11 @@
 со следующих релизов используется тег `vMAJOR.MINOR.PATCH`; исторический тег `0.3.0`
 сохранён без изменений.
 
+### 0.3.3 — 2026-12-24
+
+- Добавлены запуск и остановка записи клавишей «Пробел» в главном окне и в минималистичном режиме.
+- Клавиша не срабатывает в полях ввода и на интерактивных элементах, с модификаторами и при удержании; обновлена документация (README, docs/usage).
+
 ### 0.3.2 — 2026-12-18
 
 - Исправлено зависание окна настроек при выборе профиля Minimal/Standard/High: обновление `Gtk.DropDown` вынесено из синхронного обработчика `notify::selected`, быстрые последовательные выборы объединяются до последнего запроса; параметры камеры, микрофона и другие независимые настройки сохраняются.
@@ -117,6 +122,11 @@
 All notable user-visible changes to Camera Recorder are documented here. Versions follow
 [Semantic Versioning](https://semver.org/). Starting with subsequent releases, Git tags use
 the `vMAJOR.MINOR.PATCH` format; the historical `0.3.0` tag is preserved unchanged.
+
+### 0.3.3 — 2026-12-24
+
+- Added start and stop recording with the `Space` key in the main window and minimalist mode.
+- The key is ignored in input fields and on interactive controls, with modifiers, and while held; documentation updated (README, docs/usage).
 
 ### 0.3.2 — 2026-12-18
 

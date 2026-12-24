@@ -1,7 +1,7 @@
 %global appid io.github.otetswoo.camerarecorder
 
 Name:           camera-recorder
-Version:        0.3.2
+Version:        0.3.3
 Release:        alt1
 Summary:        Запись видео с веб-камеры
 License:        GPL-3.0-only
@@ -91,6 +91,9 @@ if [ -x %{_bindir}/update-desktop-database ]; then
 fi
 
 %changelog
+* Thu Dec 24 2026 Vladimir Kalyuzhin 0.3.3-alt1
+- Добавлены запуск и остановка записи клавишей «Пробел» в главном окне и минималистичном режиме
+- Обновлена документация (README, docs/usage)
 * Fri Dec 18 2026 Vladimir Kalyuzhin 0.3.2-alt1
 - Исправлено зависание при выборе профиля в окне настроек: обновление DropDown вынесено из notify::selected, быстрые выборы объединяются до последнего
 - Добавлена пользовательская интеграция AppImage в install.sh (ярлык, иконки hicolor, SHA-256, обновление без root)

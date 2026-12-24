@@ -33,12 +33,13 @@
   <a href="https://github.com/otetswoo/camera_recorder/releases/latest"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20%D0%B4%D0%BB%D1%8F%20Linux-ff9a3c?style=for-the-badge&logo=linux&logoColor=white" alt="Скачать для Linux"></a>
 </p>
 
-Последний релиз — [v0.3.2](https://github.com/otetswoo/camera_recorder/releases/tag/v0.3.2). Пакеты в нём собраны для `x86_64`:
+Последний релиз — [v0.3.3](https://github.com/otetswoo/camera_recorder/releases/tag/v0.3.3). Пакеты в нём собраны для `x86_64`:
 
-- [RPM для ALT Linux](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder-0.3.2-alt1.x86_64.rpm)
-- [DEB для Debian/Ubuntu](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder_0.3.2_amd64.deb)
-- [Flatpak-пакет](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder-0.3.2.flatpak)
-- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder-0.3.2-x86_64.AppImage)
+- [RPM для ALT Linux](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3-alt1.x86_64.rpm)
+- [DEB для Debian/Ubuntu](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder_0.3.3_amd64.deb)
+- [Flatpak-пакет](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3.flatpak)
+- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3-x86_64.AppImage)
+- [SHA256SUMS](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/SHA256SUMS)
 
 В ALT Linux одна строка скачивает RPM из последнего релиза, проверяет его и устанавливает через `apt-get`. Для установки нужны права администратора (`sudo` или сеанс root):
 
@@ -72,6 +73,7 @@ AppImage не полностью автономен: он использует �
 - Предпросмотр выводится через `gtk4paintablesink`; если этот приёмник GStreamer недоступен, используется резервный `appsink`.
 - Встроенный блок информации о потоке в правом верхнем углу предпросмотра, включается в настройках.
 - Минималистичный режим окна (`F11` — включение, `Esc` — выход) и свободное изменение размеров окна без привязки к разрешению камеры.
+- Запуск и остановка записи клавишей `Пробел`.
 
 **🎯 Фокус и размытие**
 - Автофокус и ручной абсолютный фокус V4L2 на камерах, которые предоставляют эти элементы управления; недоступные элементы управления отключаются, а причина показывается пользователю.

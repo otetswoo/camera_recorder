@@ -33,12 +33,13 @@
   <a href="https://github.com/otetswoo/camera_recorder/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Linux-ff9a3c?style=for-the-badge&logo=linux&logoColor=white" alt="Download for Linux"></a>
 </p>
 
-The latest release is [v0.3.2](https://github.com/otetswoo/camera_recorder/releases/tag/v0.3.2). Packages in it are built for `x86_64`:
+The latest release is [v0.3.3](https://github.com/otetswoo/camera_recorder/releases/tag/v0.3.3). Packages in it are built for `x86_64`:
 
-- [RPM for ALT Linux](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder-0.3.2-alt1.x86_64.rpm)
-- [DEB for Debian/Ubuntu](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder_0.3.2_amd64.deb)
-- [Flatpak bundle](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder-0.3.2.flatpak)
-- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.2/camera-recorder-0.3.2-x86_64.AppImage)
+- [RPM for ALT Linux](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3-alt1.x86_64.rpm)
+- [DEB for Debian/Ubuntu](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder_0.3.3_amd64.deb)
+- [Flatpak bundle](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3.flatpak)
+- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/camera-recorder-0.3.3-x86_64.AppImage)
+- [SHA256SUMS](https://github.com/otetswoo/camera_recorder/releases/download/v0.3.3/SHA256SUMS)
 
 On ALT Linux, one line downloads the RPM from the latest release, checks it, and installs it with `apt-get`. Installing needs administrator rights (`sudo` or a root session):
 
@@ -72,6 +73,7 @@ The AppImage is not fully self-contained: it uses the system Python, GTK4 and GS
 - Preview is rendered through `gtk4paintablesink`; when that GStreamer sink is unavailable, the fallback `appsink` is used.
 - Inline stream information in the top-right corner of the preview, toggled in Settings.
 - Minimalist window mode (`F11` toggles, `Esc` leaves) and free window resizing with no limits tied to the camera resolution.
+- Start and stop recording with the `Space` key.
 
 **🎯 Focus and blur**
 - V4L2 autofocus and manual absolute focus on cameras that expose these controls; unavailable controls are disabled with the reason shown.

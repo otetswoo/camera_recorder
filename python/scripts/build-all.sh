@@ -3,7 +3,7 @@ set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PROJECT=$(dirname "$ROOT")
-VERSION=0.3.2
+VERSION=0.3.3
 APP_ID=io.github.otetswoo.camerarecorder
 LEGACY_APP_ID=org.camera_recorder.CameraRecorder
 BUILD="$PROJECT/build/python-$VERSION"

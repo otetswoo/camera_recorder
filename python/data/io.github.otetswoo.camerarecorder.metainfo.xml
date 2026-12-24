@@ -47,6 +47,12 @@
     <control>pointing</control>
   </supports>
   <releases>
+    <release version="0.3.3" date="2026-12-24">
+      <description>
+        <p>Added start and stop recording with the Space key.</p>
+        <p xml:lang="ru">Добавлены запуск и остановка записи клавишей «Пробел».</p>
+      </description>
+    </release>
     <release version="0.3.2" date="2026-12-18">
       <description>
         <p>Исправлено зависание при выборе профиля записи и улучшена интеграция иконок и AppImage.</p>
