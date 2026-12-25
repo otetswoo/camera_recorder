@@ -34,12 +34,12 @@ def mic_state(
         return MIC_IDLE, _('Микрофон включён, звуковой активности нет')
     if audio_discovered and not audio_devices:
         return MIC_ERROR, audio_discovery_error or _('Микрофон не найден')
-    if monitor_error:
-        return MIC_ERROR, _('Ошибка аудиоустройства: {}').format(monitor_error)
     if activity:
         return MIC_ACTIVE, _('Микрофон: есть звуковой сигнал')
     if not audio_discovered:
         return MIC_IDLE, _('Микрофон включён, проверка устройства…')
+    if monitor_error:
+        return MIC_IDLE, _('Микрофон включён; индикация уровня недоступна: {}').format(monitor_error)
     return MIC_IDLE, _('Микрофон включён, ожидание записи')
 
 
@@ -54,9 +54,15 @@ def apply_mic_state(image, state: str, tooltip: str) -> None:
     from .widgets import resolve_icon_name
 
     if state == MIC_ACTIVE:
+        # Активный сигнал отличается и формой иконки (микрофон с волнами),
+        # а не только цветом: так состояние видно в любой теме иконок.
         icon_name = resolve_icon_name(
-            "audio-input-microphone",
+            "audio-input-microphone-high-symbolic",
             (
+                "audio-input-microphone-high",
+                "microphone-sensitivity-high-symbolic",
+                "microphone-sensitivity-high",
+                "audio-input-microphone",
                 "audio-input-microphone-symbolic",
                 "microphone",
                 "microphone-symbolic",
@@ -65,13 +71,19 @@ def apply_mic_state(image, state: str, tooltip: str) -> None:
     elif state == MIC_IDLE:
         icon_name = resolve_icon_name(
             "audio-input-microphone-symbolic",
-            ("audio-input-microphone", "microphone-symbolic", "microphone"),
+            (
+                "audio-input-microphone",
+                "microphone-symbolic",
+                "microphone",
+            ),
         )
     else:
         icon_name = resolve_icon_name(
             "audio-input-microphone-muted-symbolic",
             (
                 "audio-input-microphone-muted",
+                "microphone-sensitivity-muted-symbolic",
+                "microphone-sensitivity-muted",
                 "microphone-muted-symbolic",
                 "audio-input-microphone-symbolic",
                 "audio-input-microphone",

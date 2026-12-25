@@ -772,6 +772,9 @@ msgstr "Microphone is on, no audio activity"
 msgid "Микрофон: есть звуковой сигнал"
 msgstr "Microphone: audio signal detected"
 
+msgid "Микрофон включён; индикация уровня недоступна: {}"
+msgstr "Microphone is on; level indication unavailable: {}"
+
 msgid "Микрофон включён, проверка устройства…"
 msgstr "Microphone is on, checking device…"
 

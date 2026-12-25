@@ -4,10 +4,10 @@
 
 ## Русский
 
-Артефакт: `dist/camera-recorder-0.4.0.flatpak` (собран через
+Артефакт: `dist/camera-recorder-0.5.0.flatpak` (собран через
 `python/scripts/build-flatpak.sh`; установка в систему в этой задаче не
 выполнялась). Проверка выполнялась в каталоге сборки командой
-`flatpak build build/flatpak-0.4.0 ...`.
+`flatpak build build/flatpak-0.5.0 ...`.
 
 Сборка использует `org.gnome.Platform//48` одновременно как SDK и runtime:
 приложение полностью на Python и не компилируется. Runtime содержит
@@ -36,10 +36,10 @@ PyGObject, GTK 4.18.6, GStreamer 1.24.12, GstApp-1.0,
 
 ## English
 
-Artifact: `dist/camera-recorder-0.4.0.flatpak` (built with
+Artifact: `dist/camera-recorder-0.5.0.flatpak` (built with
 `python/scripts/build-flatpak.sh`; installation into the system was not
 performed in this task). Verification was performed in the build directory with
-`flatpak build build/flatpak-0.4.0 ...`.
+`flatpak build build/flatpak-0.5.0 ...`.
 
 The build uses `org.gnome.Platform//48` both as SDK and as runtime:
 the application is entirely in Python and is not compiled. The runtime contains

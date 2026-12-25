@@ -11,9 +11,17 @@
 со следующих релизов используется тег `vMAJOR.MINOR.PATCH`; исторический тег `0.3.0`
 сохранён без изменений.
 
+### 0.5.0 — 2026-12-25
+
+- Исправлена индикация состояния микрофона в главном окне: включённый микрофон отображается как активный, а громкий звук сопровождается заметной индикацией работы микрофона.
+- Переключатели в настройках возвращены к нативному виду GNOME.
+- В названия разделов настроек добавлены иконки, соответствующие каждому разделу.
+- Исправлена клавиша «Пробел» после закрытия окна настроек: она снова запускает и останавливает запись, а не активирует последнюю нажатую пользователем кнопку.
+- В описании проекта и релизных заметках формулировка о стиле интерфейса заменена на «современный дизайн».
+
 ### 0.4.0 — 2026-12-24
 
-- Основной интерфейс переработан в стиле Modern Apple Hybrid: предпросмотр — главный элемент, тёмная плавающая капсула управления, аккуратная типографика и адаптивная компоновка.
+- Основной интерфейс переработан в современном дизайне: предпросмотр — главный элемент, тёмная плавающая капсула управления, аккуратная типографика и адаптивная компоновка.
 - Настройки разбиты на 8 категорий и показывают одну страницу за раз; раздел «Интерфейс» (язык интерфейса и тема оформления) расположен перед «О приложении».
 - Добавлена тема оформления (Автоматически / Светлый / Тёмный), сохраняемая в `config.json` (поле `theme`) и применяемая без перезапуска; исправлено переключение темы и устаревшее оформление элементов.
 - Главное окно, настройки и диалоги получили единую современную шапку `Gtk.HeaderBar`; окно настроек больше не использует устаревшую рамку.
@@ -134,9 +142,17 @@ All notable user-visible changes to Camera Recorder are documented here. Version
 [Semantic Versioning](https://semver.org/). Starting with subsequent releases, Git tags use
 the `vMAJOR.MINOR.PATCH` format; the historical `0.3.0` tag is preserved unchanged.
 
+### 0.5.0 — 2026-12-25
+
+- Fixed microphone state indication in the main window: an enabled microphone is shown as active, and loud sound is accompanied by a noticeable microphone activity indication.
+- Switches in Settings are returned to the native GNOME look.
+- Icons matching each section are added to Settings section titles.
+- Fixed the Space key after closing the Settings window: it again starts and stops recording instead of activating the last button pressed by the user.
+- The interface style wording in the project description and release notes now says “modern design”.
+
 ### 0.4.0 — 2026-12-24
 
-- Reworked the main interface in the Modern Apple Hybrid style: the preview stays central, with a dark floating control capsule, restrained typography and an adaptive layout.
+- Reworked the main interface with a modern design: the preview stays central, with a dark floating control capsule, restrained typography and an adaptive layout.
 - Settings are split into 8 categories shown one page at a time; the Interface section (language and appearance theme) sits before About.
 - Added the appearance theme (Automatic / Light / Dark), persisted in `config.json` (`theme`) and applied without a restart; fixed theme switching and stale element styling.
 - The main window, Settings and dialogs now share a modern `Gtk.HeaderBar`; the Settings window no longer uses the outdated frame.

@@ -47,10 +47,16 @@
     <control>pointing</control>
   </supports>
   <releases>
+    <release version="0.5.0" date="2026-12-25">
+      <description>
+        <p>Fixed microphone state indication in the main window, returned Settings switches to the native GNOME look, added icons to Settings section titles, fixed the Space key after closing Settings, and updated the project description to “modern design”.</p>
+        <p xml:lang="ru">Исправлена индикация состояния микрофона в главном окне, переключатели в настройках возвращены к нативному виду GNOME, в названия разделов настроек добавлены иконки, исправлена клавиша «Пробел» после закрытия окна настроек, формулировка в описании проекта заменена на «современный дизайн».</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-24">
       <description>
-        <p>New Modern Apple Hybrid interface: categorized settings, Interface section with light, dark and automatic theme, unified modern window header, recording timer and saved-file notification.</p>
-        <p xml:lang="ru">Новый основной интерфейс Modern Apple Hybrid: настройки по категориям, раздел «Интерфейс» с темой оформления, единая современная шапка окон, таймер записи и уведомление о сохранении файла.</p>
+        <p>New modern interface: categorized settings, Interface section with light, dark and automatic theme, unified modern window header, recording timer and saved-file notification.</p>
+        <p xml:lang="ru">Новый современный интерфейс: настройки по категориям, раздел «Интерфейс» с темой оформления, единая современная шапка окон, таймер записи и уведомление о сохранении файла.</p>
       </description>
     </release>
     <release version="0.3.3" date="2026-12-24">

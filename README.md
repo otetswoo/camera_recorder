@@ -33,13 +33,13 @@
   <a href="https://github.com/otetswoo/camera_recorder/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Linux-ff9a3c?style=for-the-badge&logo=linux&logoColor=white" alt="Download for Linux"></a>
 </p>
 
-The latest release is [v0.4.0](https://github.com/otetswoo/camera_recorder/releases/tag/v0.4.0). Packages in it are built for `x86_64`:
+The latest release is [v0.5.0](https://github.com/otetswoo/camera_recorder/releases/tag/v0.5.0). Packages in it are built for `x86_64`:
 
-- [RPM for ALT Linux](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder-0.4.0-alt1.x86_64.rpm)
-- [DEB for Debian/Ubuntu](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder_0.4.0_amd64.deb)
-- [Flatpak bundle](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder-0.4.0.flatpak)
-- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder-0.4.0-x86_64.AppImage)
-- [SHA256SUMS](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/SHA256SUMS)
+- [RPM for ALT Linux](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder-0.5.0-alt1.x86_64.rpm)
+- [DEB for Debian/Ubuntu](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder_0.5.0_amd64.deb)
+- [Flatpak bundle](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder-0.5.0.flatpak)
+- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder-0.5.0-x86_64.AppImage)
+- [SHA256SUMS](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/SHA256SUMS)
 
 On ALT Linux, one line downloads the RPM from the latest release, checks it, and installs it with `apt-get`. Installing needs administrator rights (`sudo` or a root session):
 
@@ -56,7 +56,7 @@ The AppImage is not fully self-contained: it uses the system Python, GTK4 and GS
 ## What it can do
 
 **🪟 Interface**
-- Modern Apple Hybrid interface: the preview stays central, with a dark floating control capsule, restrained typography and an adaptive layout.
+- Modern design: the preview stays central, with a dark floating control capsule, restrained typography and an adaptive layout.
 - Settings are split into 8 categories shown one page at a time; the **Interface** section holds language and appearance theme (Automatic / Light / Dark) and applies changes immediately.
 - Unified modern window header for the main window, Settings and dialogs; light and dark themes switch without a restart.
 - Recording duration timer in the control capsule and minimal panel; when recording stops, a popup shows **“File saved {path}”**.

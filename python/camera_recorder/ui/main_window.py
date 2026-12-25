@@ -1096,8 +1096,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._level_smoothed = 0.65 * self._level_smoothed + 0.35 * amplitude
         now = self._level_updated_at
         active_source = bool(self._recording or self._audio_monitor is not None)
-        if self.config.audio_enabled and active_source and amplitude >= 0.02:
-            self._mic_active_until = now + 0.35
+        if self.config.audio_enabled and active_source and amplitude >= 0.01:
+            self._mic_active_until = now + 0.5
         self._mic_activity = bool(
             self.config.audio_enabled
             and active_source
@@ -1217,6 +1217,21 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _on_settings_destroyed(self, _window) -> None:
         self.settings_window = None
+        # После закрытия модального окна GTK возвращает фокус последней
+        # нажатой кнопке (например, «Настройки»), и «Пробел» снова
+        # активирует её вместо запуска/остановки записи.
+        self._restore_main_focus()
+        GLib.idle_add(self._restore_main_focus)
+
+    def _restore_main_focus(self) -> bool:
+        if getattr(self, "_closing", False):
+            return False
+        self._space_pressed = False
+        try:
+            self.set_focus(None)
+        except Exception:  # noqa: BLE001 - сброс фокуса не должен ломать закрытие
+            log.debug("не удалось сбросить фокус главного окна", exc_info=True)
+        return False
 
     def _save_config(self) -> None:
         try:

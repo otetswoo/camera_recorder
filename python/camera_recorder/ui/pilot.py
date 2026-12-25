@@ -22,7 +22,7 @@ ENV_VAR = "CAMERA_RECORDER_UI_PILOT"
 VARIANTS = ("C",)
 
 _VARIANT_TITLES = {
-    "C": "C — Modern Apple Hybrid",
+    "C": "C — современный дизайн",
 }
 
 _TOKENS = {
@@ -341,8 +341,11 @@ def pilot_css(variant: str) -> str:
     border-radius: 999px;
     background-color: rgba(255, 59, 48, 0.14);
 }}
-{v} .mic-icon.mic-idle {{ color: {t['muted']}; }}
-{v} .mic-icon.mic-active {{ color: #ffb86b; }}
+{v} .mic-icon.mic-idle {{ color: #8ab4f8; }}
+{v} .mic-icon.mic-active {{
+    color: #ffb86b;
+    background-color: rgba(255, 184, 107, 0.18);
+}}
 {v} .mic-icon.mic-error {{ color: {t['red']}; }}
 {record_state_selector(v + ' .record-button', t)}
 {v} .record-button {{
@@ -433,8 +436,9 @@ def pilot_css(variant: str) -> str:
     padding: 12px;
 }}
 {v}.pilot-settings .about-title {{ font-size: 16px; font-weight: bold; }}
-{v}.pilot-settings switch {{ min-width: 42px; min-height: 24px; }}
-{v}.pilot-settings switch:checked {{ background-color: {t['accent']}; }}
+{v} .section-icon {{ color: {t['muted']}; }}
+{v} .pilot-sidebar .pilot-nav image {{ color: {t['muted']}; }}
+{v} .pilot-sidebar .pilot-nav.active image {{ color: {t['text']}; }}
 {v}.pilot-settings scale highlight {{ background-color: {t['accent']}; }}
 {v}.pilot-settings linkbutton {{ color: {t['accent']}; }}
 {group_rules}
@@ -534,6 +538,9 @@ def _dark_css() -> str:
 }}
 {c} .about-title {{ color: #f5f5f7; }}
 {c} .about-link {{ color: #0a84ff; }}
+{c} .section-icon {{ color: #a1a1a6; }}
+{c} .pilot-sidebar .pilot-nav image {{ color: #a1a1a6; }}
+{c} .pilot-sidebar .pilot-nav.active image {{ color: #f5f5f7; }}
 {c}.pilot-dialog {{
     background-color: #1b1b1e;
     color: #f5f5f7;
@@ -662,15 +669,16 @@ def setup_settings_window(window) -> str | None:
             groups.append((key, current))
         current.append(child)
 
+    from .widgets import section_header, section_icon_name
+
     # Вводный блок (язык и тема) переносим перед «О приложении».
     intro = None
     rest: list[tuple[str | None, Gtk.Widget]] = []
     for key, group in groups:
         if key is None and intro is None:
-            title = Gtk.Label(label=_("Интерфейс"), xalign=0)
-            title.add_css_class("section-title")
+            header_row, title = section_header("Интерфейс")
             window._static_labels.append((title, "Интерфейс"))
-            group.prepend(title)
+            group.prepend(header_row)
             intro = ("Интерфейс", group)
         else:
             rest.append((key, group))
@@ -704,8 +712,14 @@ def setup_settings_window(window) -> str | None:
         button = Gtk.Button()
         button.add_css_class("pilot-nav")
         button.set_halign(Gtk.Align.FILL)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        icon = Gtk.Image.new_from_icon_name(section_icon_name(key))
+        icon.set_pixel_size(16)
+        icon.set_valign(Gtk.Align.CENTER)
+        row.append(icon)
         label = Gtk.Label(label=_(key), xalign=0)
-        button.set_child(label)
+        row.append(label)
+        button.set_child(row)
         window._static_labels.append((label, key))
         button.connect("clicked", lambda _b, k=key: _show_category(window, k))
         sidebar.append(button)

@@ -156,7 +156,7 @@ def test_packaging_uses_same_identifier():
     assert f"/app/share/applications/{APP_ID}.desktop" in build_flatpak
     assert f"/app/share/metainfo/{APP_ID}.metainfo.xml" in build_flatpak
     assert "/app/share/icons/hicolor" in build_flatpak
-    assert __version__ == "0.4.0"
+    assert __version__ == "0.5.0"
 
 
 def test_legacy_id_absent_from_active_configuration():
@@ -312,7 +312,7 @@ def test_launcher_integrates_appimage_when_run_directly(tmp_path):
     (share / "applications").mkdir(parents=True)
     shutil.copy(DATA / f"{APP_ID}.desktop", share / "applications" / f"{APP_ID}.desktop")
     shutil.copytree(DATA / "icons" / "hicolor", share / "icons" / "hicolor")
-    appimage = tmp_path / "camera-recorder-0.4.0-x86_64.AppImage"
+    appimage = tmp_path / "camera-recorder-0.5.0-x86_64.AppImage"
     appimage.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     appimage.chmod(0o755)
     home = tmp_path / "home"

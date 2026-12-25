@@ -33,7 +33,7 @@ from ..video.profiles import (
     normalize_profile,
 )
 from . import pilot
-from .widgets import dropdown, level_bar, section
+from .widgets import dropdown, level_bar, section_header
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ class SettingsWindow(Gtk.Window):
         self._language_keys = ["auto", "ru", "en"]
         self._theme_keys = ["auto", "light", "dark"]
         self._static_labels: list[tuple[Gtk.Label, str]] = []
-        self._section_labels: list[tuple[Gtk.Label, str]] = []
+        self._section_labels: list[tuple[Gtk.Widget, str]] = []
         self._resolutions: list[tuple[int, int]] = []
         self._formats: list[str] = []
         self._rates: list[int] = []
@@ -300,12 +300,12 @@ class SettingsWindow(Gtk.Window):
         self.refresh()
         pilot.setup_settings_window(self)
 
-    def _section(self, text) -> Gtk.Label:
+    def _section(self, text) -> Gtk.Box:
         key = msgid_of(text)
-        label = section(_(key))
+        header_row, label = section_header(key)
         self._static_labels.append((label, key))
-        self._section_labels.append((label, key))
-        return label
+        self._section_labels.append((header_row, key))
+        return header_row
 
     def _row(self, text, widget: Gtk.Widget, expand: bool = False) -> Gtk.Box:
         key = msgid_of(text)
@@ -332,6 +332,12 @@ class SettingsWindow(Gtk.Window):
         self.destroy()
         if getattr(main, "settings_window", None) is self:
             main.settings_window = None
+        # Возвращаем клавиатурный фокус главному окну, иначе после закрытия
+        # настроек «Пробел» активирует последнюю нажатую кнопку.
+        restore = getattr(main, "_restore_main_focus", None)
+        if callable(restore):
+            restore()
+            GLib.idle_add(restore)
         return True
 
     def _on_destroy(self, *_args) -> None:

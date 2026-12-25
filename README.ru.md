@@ -33,13 +33,13 @@
   <a href="https://github.com/otetswoo/camera_recorder/releases/latest"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20%D0%B4%D0%BB%D1%8F%20Linux-ff9a3c?style=for-the-badge&logo=linux&logoColor=white" alt="Скачать для Linux"></a>
 </p>
 
-Последний релиз — [v0.4.0](https://github.com/otetswoo/camera_recorder/releases/tag/v0.4.0). Пакеты в нём собраны для `x86_64`:
+Последний релиз — [v0.5.0](https://github.com/otetswoo/camera_recorder/releases/tag/v0.5.0). Пакеты в нём собраны для `x86_64`:
 
-- [RPM для ALT Linux](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder-0.4.0-alt1.x86_64.rpm)
-- [DEB для Debian/Ubuntu](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder_0.4.0_amd64.deb)
-- [Flatpak-пакет](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder-0.4.0.flatpak)
-- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/camera-recorder-0.4.0-x86_64.AppImage)
-- [SHA256SUMS](https://github.com/otetswoo/camera_recorder/releases/download/v0.4.0/SHA256SUMS)
+- [RPM для ALT Linux](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder-0.5.0-alt1.x86_64.rpm)
+- [DEB для Debian/Ubuntu](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder_0.5.0_amd64.deb)
+- [Flatpak-пакет](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder-0.5.0.flatpak)
+- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder-0.5.0-x86_64.AppImage)
+- [SHA256SUMS](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/SHA256SUMS)
 
 В ALT Linux одна строка скачивает RPM из последнего релиза, проверяет его и устанавливает через `apt-get`. Для установки нужны права администратора (`sudo` или сеанс root):
 
@@ -56,7 +56,7 @@ AppImage не полностью автономен: он использует �
 ## Что умеет
 
 **🪟 Интерфейс**
-- Современный интерфейс Modern Apple Hybrid: предпросмотр — главный элемент, тёмная плавающая капсула управления, аккуратная типографика и адаптивная компоновка.
+- Современный дизайн: предпросмотр — главный элемент, тёмная плавающая капсула управления, аккуратная типографика и адаптивная компоновка.
 - Настройки разбиты на 8 категорий и открываются по одной; раздел **«Интерфейс»** содержит выбор языка и темы оформления (Автоматически / Светлый / Тёмный), изменения применяются сразу.
 - Единая современная шапка окна у главного окна, настроек и диалогов; тёмная и светлая темы без перезапуска.
 - Таймер длительности записи в капсуле и минималистичной панели; после остановки записи появляется всплывающее уведомление **«Файл сохранен {путь}»**.

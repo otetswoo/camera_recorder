@@ -8,7 +8,8 @@ import pytest
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk  # noqa: E402
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, Gtk  # noqa: E402
 
 from camera_recorder.camera.device import CameraDevice  # noqa: E402
 from camera_recorder.camera.v4l2 import FocusCapabilities  # noqa: E402
@@ -33,6 +34,17 @@ def _pump(duration: float = 0.4) -> None:
         while context.pending():
             context.iteration(False)
         time.sleep(0.01)
+
+
+def _icon_names(widget) -> list[str]:
+    names = []
+    if isinstance(widget, Gtk.Image):
+        names.append(widget.get_icon_name())
+    child = widget.get_first_child()
+    while child is not None:
+        names.extend(_icon_names(child))
+        child = child.get_next_sibling()
+    return names
 
 
 GLib = __import__("gi.repository.GLib", fromlist=["GLib"])
@@ -183,6 +195,10 @@ def test_settings_groups_navigation_and_controls(monkeypatch, variant):
         else:
             assert len(settings._pilot_nav_buttons) == 8
             assert settings._pilot_nav_keys[-2:] == ["Интерфейс", "О приложении"]
+            for button in settings._pilot_nav_buttons:
+                assert _icon_names(button), "у пункта навигации нет иконки"
+            for _key, group in settings._pilot_groups:
+                assert _icon_names(group), "у заголовка раздела нет иконки"
             assert isinstance(settings.get_titlebar(), Gtk.HeaderBar)
             assert settings.theme_dropdown.get_model().get_n_items() == 3
             # Открыта только одна категория, а не длинный список.
@@ -250,6 +266,49 @@ def test_theme_cycle_removes_previous_theme_classes(monkeypatch):
         assert win.has_css_class("theme-dark") and not win.has_css_class("theme-light")
     finally:
         win.destroy()
+        _pump(0.1)
+
+
+def test_closing_settings_restores_space_toggle(monkeypatch, tmp_path):
+    import camera_recorder.config as config_module
+    from camera_recorder.ui import main_window as main_window_module
+
+    monkeypatch.setattr(config_module, "config_path", lambda: tmp_path / "config.json")
+    monkeypatch.setattr(main_window_module.MainWindow, "_setup_monitor", lambda self: None)
+    monkeypatch.setattr(
+        main_window_module.MainWindow, "_start_initial_tasks", lambda self, *args: False
+    )
+    try:
+        Gtk.init()
+    except Exception:
+        pass
+    app = Gtk.Application(application_id="io.github.otetswoo.camerarecorder.pytest.spacefocus")
+    app.register(None)
+    config = Config()
+    config.language = "ru"
+    window = main_window_module.MainWindow(app, config)
+    window.present()
+    _pump(0.2)
+    try:
+        window.settings_button.grab_focus()
+        _pump(0.1)
+        window.open_settings()
+        _pump(0.2)
+        settings = window.settings_window
+        assert settings is not None
+        settings.close()
+        _pump(0.3)
+        assert window.settings_window is None
+        assert window.get_focus() is None
+        calls = []
+        monkeypatch.setattr(window, "toggle_recording", lambda: calls.append("toggle"))
+        assert window._on_key(None, Gdk.KEY_space, 0, 0) is True
+        assert calls == ["toggle"]
+    finally:
+        if window.settings_window is not None:
+            window.settings_window.destroy()
+        window._shutdown()
+        window.destroy()
         _pump(0.1)
 
 

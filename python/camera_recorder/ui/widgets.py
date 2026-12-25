@@ -151,10 +151,17 @@ CSS = """
 .mic-label { font-size: 12px; }
 .section-title { font-weight: bold; margin-top: 8px; }
 .hint { font-size: 12px; opacity: 0.7; }
-.mic-icon { color: alpha(#ffffff, 0.45); }
+.mic-icon {
+    color: alpha(#ffffff, 0.45);
+    padding: 2px;
+    border-radius: 999px;
+}
 .mic-icon.mic-off { color: alpha(#ffffff, 0.45); }
 .mic-icon.mic-idle { color: #8ab4f8; }
-.mic-icon.mic-active { color: #ffb86b; }
+.mic-icon.mic-active {
+    color: #ffb86b;
+    background-color: alpha(#ffb86b, 0.16);
+}
 .mic-icon.mic-error { color: #ff6b6b; }
 .overlay-status { margin: 12px; }
 .mode-bar { padding: 8px 12px; }
@@ -277,3 +284,79 @@ def section(title: str) -> Gtk.Label:
     label = Gtk.Label(label=title, xalign=0)
     label.add_css_class("section-title")
     return label
+
+
+_SECTION_ICONS: dict[str, tuple[str, ...]] = {
+    "Интерфейс": (
+        "preferences-desktop-theme-symbolic",
+        "applications-graphics-symbolic",
+        "applications-graphics",
+        "emblem-system-symbolic",
+        "emblem-system",
+    ),
+    "Камера": (
+        "camera-web-symbolic",
+        "camera-web",
+        "camera-video-symbolic",
+        "camera-video",
+        "camera-photo-symbolic",
+        "camera-photo",
+    ),
+    "Запись": (
+        "media-record-symbolic",
+        "media-record",
+        "gtk-media-record",
+        "media-circle-symbolic",
+    ),
+    "Звук": (
+        "audio-input-microphone-symbolic",
+        "audio-input-microphone",
+        "audio-volume-high-symbolic",
+        "audio-volume-high",
+    ),
+    "Эффекты изображения": (
+        "image-effects-symbolic",
+        "applications-graphics-symbolic",
+        "applications-graphics",
+        "image-x-generic-symbolic",
+        "image-x-generic",
+    ),
+    "Файлы": (
+        "folder-symbolic",
+        "folder",
+        "document-open-symbolic",
+        "document-open",
+    ),
+    "Диагностика": (
+        "dialog-information-symbolic",
+        "dialog-information",
+        "utilities-system-monitor-symbolic",
+        "utilities-system-monitor",
+    ),
+    "О приложении": (
+        "help-about-symbolic",
+        "help-about",
+        "dialog-information-symbolic",
+        "dialog-information",
+    ),
+}
+
+
+def section_icon_name(key: str) -> str:
+    """Иконка для раздела настроек: первый доступный вариант темы."""
+    candidates = _SECTION_ICONS.get(key, ("emblem-system-symbolic", "emblem-system"))
+    return resolve_icon_name(candidates[0], candidates[1:])
+
+
+def section_header(key: str) -> tuple[Gtk.Box, Gtk.Label]:
+    """Заголовок раздела настроек с иконкой. Возвращает (контейнер, подпись)."""
+    row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    icon = Gtk.Image.new_from_icon_name(section_icon_name(key))
+    icon.set_pixel_size(16)
+    icon.add_css_class("section-icon")
+    icon.set_valign(Gtk.Align.CENTER)
+    row.append(icon)
+    label = Gtk.Label(label=_(key), xalign=0)
+    label.add_css_class("section-title")
+    row.append(label)
+    return row, label
