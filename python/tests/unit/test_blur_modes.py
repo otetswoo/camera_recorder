@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import time
 
-import numpy as np
 import pytest
+
+cv2 = pytest.importorskip("cv2")
+np = pytest.importorskip("numpy")
 
 from camera_recorder.effects import background_blur
 from camera_recorder.effects.background_blur import (
@@ -12,8 +14,6 @@ from camera_recorder.effects.background_blur import (
     blur_frame,
     soften_mask,
 )
-
-cv2 = pytest.importorskip("cv2")
 
 
 def _synthetic_mask() -> np.ndarray:

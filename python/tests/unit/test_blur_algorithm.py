@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-import numpy as np
+import pytest
+
+np = pytest.importorskip("numpy")
+pytest.importorskip("cv2")
 
 from camera_recorder.effects.background_blur import blend_with_mask, soften_mask
 
