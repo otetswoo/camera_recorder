@@ -199,6 +199,11 @@ class Harness:
         self.apt_log = self.state_dir / "apt.log"
         self.sudo_log = self.state_dir / "sudo.log"
         self.config_path = self.state_dir / "curl-config.json"
+        self.os_release = self.state_dir / "os-release"
+        self.os_release.write_text(
+            'NAME="ALT Workstation"\nID=altlinux\nID_LIKE="altlinux"\n',
+            encoding="utf-8",
+        )
 
     def _write_shim(self, name: str, body: str) -> None:
         path = self.shim_dir / name
@@ -243,6 +248,7 @@ class Harness:
             "SHIM_UID": str(uid),
             "SHIM_ARCH": arch or self.arch,
             "RPM_INSTALLED_VERSION": installed_version or "",
+            "OS_RELEASE_FILE": str(self.os_release),
         }
         bash = shutil.which("bash") or "/bin/bash"
         return subprocess.run(

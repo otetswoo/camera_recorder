@@ -10,6 +10,7 @@ PACKAGE_FORMAT="rpm"
 APP_ID="io.github.otetswoo.camerarecorder"
 LEGACY_APP_ID="org.camera_recorder.CameraRecorder"
 SUPPORTED_ARCHES="x86_64 aarch64"
+OS_RELEASE_FILE="${OS_RELEASE_FILE:-/etc/os-release}"
 
 MODE="install"
 ALLOW_DOWNGRADE=0
@@ -121,7 +122,7 @@ require_command() {
 os_release_value() {
     local key="$1"
     local value
-    value=$(sed -n "s/^${key}=//p" /etc/os-release 2>/dev/null | head -n 1)
+    value=$(sed -n "s/^${key}=//p" "$OS_RELEASE_FILE" 2>/dev/null | head -n 1)
     value=${value#\"}
     value=${value%\"}
     value=${value#\'}
@@ -130,7 +131,7 @@ os_release_value() {
 }
 
 check_alt_linux() {
-    [ -r /etc/os-release ] || die "не удалось определить дистрибутив: отсутствует /etc/os-release"
+    [ -r "$OS_RELEASE_FILE" ] || die "не удалось определить дистрибутив: отсутствует /etc/os-release"
     local os_id os_like os_name
     os_id=$(os_release_value ID)
     os_like=$(os_release_value ID_LIKE)
