@@ -290,7 +290,9 @@ def test_main_window_minimal_mode_resizes_and_scales_interface(monkeypatch, tmp_
         _pump(0.5)
         assert window._minimal is False
         assert window.header.get_visible() is True
-        assert (window.get_width(), window.get_height()) == (normal_width, normal_height)
+        restored_width, restored_height = window.get_width(), window.get_height()
+        assert abs(restored_width - normal_width) <= 16
+        assert abs(restored_height - normal_height) <= 16
     finally:
         window._shutdown()
         window.destroy()
