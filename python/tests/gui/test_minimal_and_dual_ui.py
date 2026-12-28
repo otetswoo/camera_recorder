@@ -263,14 +263,24 @@ def test_main_window_minimal_mode_resizes_and_scales_interface(monkeypatch, tmp_
         assert window.header.get_visible() is False
         assert window.bottom_bar.get_visible() is False
         assert window.minimal_panel.get_visible() is True
-        assert (window.get_width(), window.get_height()) == (960, 540)
+        target = window.minimal_window_target()
+        assert (target.width, target.height) == (960, 540)
+        # Под X11/Xvfb GTK может добавить/учесть рамку CSD, поэтому
+        # проверяем фактический размер с небольшим допуском.
+        width, height = window.get_width(), window.get_height()
+        assert abs(width - target.width) <= 16
+        assert abs(height - target.height) <= 16
         scale_50 = ui_scale()
         assert 0.5 <= scale_50 < 1.0
 
         window.set_minimal_window_percent(30)
         _pump(0.5)
         assert window.config.minimal_window_percent == 30
-        assert (window.get_width(), window.get_height()) == (576, 324)
+        target = window.minimal_window_target()
+        assert (target.width, target.height) == (576, 324)
+        width, height = window.get_width(), window.get_height()
+        assert abs(width - target.width) <= 16
+        assert abs(height - target.height) <= 16
         scale_30 = ui_scale()
         assert scale_30 <= scale_50
         assert scale_30 == 0.5
