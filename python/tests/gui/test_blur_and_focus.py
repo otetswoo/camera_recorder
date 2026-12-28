@@ -409,7 +409,11 @@ def test_language_is_first_setting_and_switches_immediately(monkeypatch):
         assert settings.language_hint.get_text() == "Language changes apply immediately."
         assert settings.language_effective_label.get_text() == "Effective language: English"
         labels = _all_labels(settings)
-        assert "Interface language" in labels and "Camera" in labels and "Recording" in labels
+        assert (
+            "Interface language" in labels
+            and "Single camera" in labels
+            and "Recording and files" in labels
+        )
         profile_model = settings.profile_dropdown.get_model()
         assert [
             profile_model.get_string(i) for i in range(profile_model.get_n_items())
@@ -426,7 +430,11 @@ def test_language_is_first_setting_and_switches_immediately(monkeypatch):
         assert settings.get_title() == "Настройки"
         assert settings.language_effective_label.get_text() == "Фактический язык: Русский"
         labels = _all_labels(settings)
-        assert "Язык интерфейса" in labels and "Камера" in labels and "Запись" in labels
+        assert (
+            "Язык интерфейса" in labels
+            and "Одна камера" in labels
+            and "Запись и файлы" in labels
+        )
         assert stub.config.language == "ru"
 
         # Автоматический режим сообщает фактически выбранный язык.

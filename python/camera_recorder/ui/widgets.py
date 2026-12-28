@@ -96,8 +96,23 @@ CSS = """
     padding: 0;
 }
 .content-clip { border-radius: 14px; }
-.minimal-mode .content-clip { border-radius: 16px; }
+.camera-window.minimal-mode.minimal-mode.minimal-mode { background-color: transparent; }
+.camera-window.minimal-mode.minimal-mode.minimal-mode .content-clip { border-radius: 16px; }
+.camera-window.minimal-mode.minimal-mode.minimal-mode .preview-picture,
+.camera-window.minimal-mode.minimal-mode.minimal-mode .preview-surface {
+    background-color: transparent;
+    border-radius: 0;
+}
+.minimal-mode .rounded-picture { border-radius: 0; }
 .rounded-picture { border-radius: 14px; }
+headerbar togglebutton:checked {
+    background-color: alpha(#ffb86b, 0.38);
+    color: #ffffff;
+}
+.mode-switch button, .mode-switch togglebutton {
+    padding: 4px 8px;
+    min-height: 26px;
+}
 .size-medium .record-button {
     min-width: 46px;
     min-height: 46px;
@@ -160,7 +175,8 @@ CSS = """
 .mic-icon.mic-idle { color: #8ab4f8; }
 .mic-icon.mic-active {
     color: #ffb86b;
-    background-color: alpha(#ffb86b, 0.16);
+    background-color: alpha(#ffb86b, 0.34);
+    border: 1px solid #ffb86b;
 }
 .mic-icon.mic-error { color: #ff6b6b; }
 .overlay-status { margin: 12px; }
@@ -187,6 +203,136 @@ CSS = """
 
 
 _css_provider = None
+_ui_scale = 1.0
+
+
+def scaled_css(scale: float) -> str:
+    """CSS пропорционального уменьшения элементов главного окна."""
+    try:
+        s = float(scale)
+    except (TypeError, ValueError):
+        s = 1.0
+    s = max(0.5, min(1.0, s))
+    if abs(s - 1.0) < 0.001:
+        return ""
+
+    def px(value: float, minimum: float = 1.0) -> str:
+        return f"{max(minimum, value * s):.1f}px"
+
+    w = ".camera-window.camera-window"
+    return f"""
+/* Пропорциональный масштаб интерфейса {s:.3f} */
+{w} .record-button {{
+    min-width: {px(54)};
+    min-height: {px(54)};
+    border-radius: {px(27)};
+    font-size: {px(22)};
+}}
+{w} .size-medium .record-button, {w} .size-compact .record-button, {w} .size-tiny .record-button {{
+    min-width: {px(54)};
+    min-height: {px(54)};
+    border-radius: {px(27)};
+    font-size: {px(22)};
+}}
+{w} .bottom-bar {{
+    padding: {px(8)} {px(14)};
+    border-radius: {px(18)};
+}}
+{w} .size-medium .bottom-bar, {w} .size-compact .bottom-bar, {w} .size-tiny .bottom-bar {{
+    padding: {px(8)} {px(14)};
+}}
+{w} .bottom-bar .flat {{
+    min-width: {px(34)};
+    min-height: {px(34)};
+    padding: {px(4)} {px(8)};
+    border-radius: {px(12)};
+}}
+{w} .size-medium .bottom-bar .flat, {w} .size-compact .bottom-bar .flat, {w} .size-tiny .bottom-bar .flat {{
+    min-width: {px(34)};
+    min-height: {px(34)};
+    padding: {px(4)} {px(8)};
+}}
+{w} .floating-panel {{
+    border-radius: {px(18)};
+}}
+{w} .floating-panel .flat {{
+    min-width: {px(34)};
+    min-height: {px(34)};
+    padding: {px(4)} {px(8)};
+    border-radius: {px(12)};
+}}
+{w} .pilot-minipanel, {w} .pilot-dock {{
+    padding: {px(8)} {px(14)};
+}}
+{w} .record-indicator {{
+    font-size: {px(18)};
+    padding: {px(3)} {px(8)};
+}}
+{w} .floating-panel .record-indicator {{
+    font-size: {px(18)};
+}}
+{w} .info-panel {{
+    padding: {px(8)} {px(12)};
+    border-radius: {px(10)};
+}}
+{w} .pilot-info {{
+    padding: {px(9)} {px(12)};
+    border-radius: {px(12)};
+}}
+{w} .recording-info {{
+    font-size: {px(12)};
+}}
+{w} .status-label {{
+    padding: {px(6)} {px(12)};
+    border-radius: {px(10)};
+    font-size: {px(13)};
+}}
+{w} .pilot-status {{
+    padding: {px(8)} {px(14)};
+    font-size: {px(13)};
+}}
+{w} .save-toast {{
+    padding: {px(10)} {px(16)};
+    border-radius: {px(12)};
+    font-size: {px(13)};
+}}
+{w} .timer-label {{
+    font-size: {px(16)};
+}}
+{w} .mic-icon {{
+    padding: {px(2)};
+}}
+{w} headerbar button {{
+    min-width: {px(30)};
+    min-height: {px(30)};
+    padding: {px(4)};
+}}
+{w} headerbar .camera-picker button {{
+    min-height: {px(28)};
+    padding: {px(1)} {px(10)};
+    font-size: {px(13)};
+}}
+{w} headerbar .title {{
+    font-size: {px(14)};
+}}
+"""
+
+
+def set_ui_scale(scale: float) -> None:
+    """Задаёт пропорциональный масштаб элементов главного окна."""
+    global _ui_scale
+    try:
+        value = max(0.5, min(1.0, float(scale)))
+    except (TypeError, ValueError):
+        value = 1.0
+    if abs(value - _ui_scale) < 0.001:
+        return
+    _ui_scale = value
+    install_css()
+
+
+def ui_scale() -> float:
+    return _ui_scale
 
 
 def install_css() -> None:
@@ -198,6 +344,7 @@ def install_css() -> None:
     variant = active_variant()
     if variant:
         css = CSS + "\n" + pilot_css(variant)
+    css += scaled_css(_ui_scale)
     display = Gdk.Display.get_default()
     if display is None:
         return
@@ -230,6 +377,35 @@ _ICON_FALLBACKS = {
         "view-restore-symbolic",
     ),
     "emblem-system-symbolic": ("emblem-system",),
+    "video-display-symbolic": (
+        "video-display",
+        "computer-symbolic",
+        "computer",
+        "video-x-generic-symbolic",
+        "video-x-generic",
+        "camera-web-symbolic",
+    ),
+    "camera-web-symbolic": (
+        "camera-web",
+        "camera-video-symbolic",
+        "camera-video",
+        "camera-photo-symbolic",
+        "camera-photo",
+    ),
+    "camera-video-symbolic": (
+        "camera-video",
+        "camera-web-symbolic",
+        "camera-web",
+        "camera-photo-symbolic",
+        "camera-photo",
+    ),
+    "folder-symbolic": (
+        "folder",
+        "folder-open-symbolic",
+        "folder-open",
+        "document-open-symbolic",
+        "document-open",
+    ),
 }
 
 
@@ -254,6 +430,15 @@ def resolve_icon_name(icon_name: str, fallbacks: tuple[str, ...] = ()) -> str:
 def icon_button(icon_name: str, tooltip: str) -> Gtk.Button:
     resolved = resolve_icon_name(icon_name, _ICON_FALLBACKS.get(icon_name, ()))
     button = Gtk.Button.new_from_icon_name(resolved)
+    button.set_tooltip_text(tooltip)
+    button.add_css_class("flat")
+    return button
+
+
+def icon_toggle_button(icon_name: str, tooltip: str) -> Gtk.ToggleButton:
+    resolved = resolve_icon_name(icon_name, _ICON_FALLBACKS.get(icon_name, ()))
+    button = Gtk.ToggleButton()
+    button.set_child(Gtk.Image.new_from_icon_name(resolved))
     button.set_tooltip_text(tooltip)
     button.add_css_class("flat")
     return button
@@ -294,13 +479,34 @@ _SECTION_ICONS: dict[str, tuple[str, ...]] = {
         "emblem-system-symbolic",
         "emblem-system",
     ),
-    "Камера": (
+    "Одна камера": (
         "camera-web-symbolic",
         "camera-web",
-        "camera-video-symbolic",
-        "camera-video",
         "camera-photo-symbolic",
         "camera-photo",
+    ),
+    "Две камеры": (
+        "camera-video-symbolic",
+        "camera-video",
+        "camera-web-symbolic",
+        "camera-web",
+    ),
+    "Скринкаст": (
+        "video-display-symbolic",
+        "video-display",
+        "computer-symbolic",
+        "computer",
+    ),
+    "Запись и файлы": (
+        "media-record-symbolic",
+        "media-record",
+        "folder-symbolic",
+        "folder",
+    ),
+    "Эффекты": (
+        "image-effects-symbolic",
+        "applications-graphics-symbolic",
+        "applications-graphics",
     ),
     "Запись": (
         "media-record-symbolic",
@@ -326,12 +532,6 @@ _SECTION_ICONS: dict[str, tuple[str, ...]] = {
         "folder",
         "document-open-symbolic",
         "document-open",
-    ),
-    "Диагностика": (
-        "dialog-information-symbolic",
-        "dialog-information",
-        "utilities-system-monitor-symbolic",
-        "utilities-system-monitor",
     ),
     "О приложении": (
         "help-about-symbolic",

@@ -59,21 +59,21 @@ def apply_mic_state(image, state: str, tooltip: str) -> None:
         icon_name = resolve_icon_name(
             "audio-input-microphone-high-symbolic",
             (
-                "audio-input-microphone-high",
                 "microphone-sensitivity-high-symbolic",
+                "audio-input-microphone-high",
                 "microphone-sensitivity-high",
-                "audio-input-microphone",
                 "audio-input-microphone-symbolic",
-                "microphone",
                 "microphone-symbolic",
+                "audio-input-microphone",
+                "microphone",
             ),
         )
     elif state == MIC_IDLE:
         icon_name = resolve_icon_name(
             "audio-input-microphone-symbolic",
             (
-                "audio-input-microphone",
                 "microphone-symbolic",
+                "audio-input-microphone",
                 "microphone",
             ),
         )
@@ -81,13 +81,13 @@ def apply_mic_state(image, state: str, tooltip: str) -> None:
         icon_name = resolve_icon_name(
             "audio-input-microphone-muted-symbolic",
             (
-                "audio-input-microphone-muted",
                 "microphone-sensitivity-muted-symbolic",
-                "microphone-sensitivity-muted",
                 "microphone-muted-symbolic",
+                "audio-input-microphone-muted",
+                "microphone-sensitivity-muted",
                 "audio-input-microphone-symbolic",
-                "audio-input-microphone",
                 "microphone-symbolic",
+                "audio-input-microphone",
                 "microphone",
             ),
         )

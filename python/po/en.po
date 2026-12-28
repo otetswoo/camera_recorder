@@ -1423,3 +1423,297 @@ msgstr "Theme changes apply immediately."
 
 msgid "Файл сохранен {}"
 msgstr "File saved {}"
+
+msgid "Во время записи параметры двух камер изменить нельзя — остановите запись."
+msgstr "Dual-camera settings cannot be changed while recording — stop recording."
+
+msgid "Дождитесь завершения переключения камеры."
+msgstr "Wait for the camera switch to finish."
+
+msgid "Для записи с двух камер подключите две камеры."
+msgstr "Connect two cameras to record with two cameras."
+
+msgid "Основная и фронтальная камеры должны быть разными устройствами."
+msgstr "The main and front cameras must be different devices."
+
+msgid "Для двух камер нужны два разных устройства."
+msgstr "Two cameras require two different devices."
+
+msgid "Режим двух камер включён: {} + {}"
+msgstr "Dual-camera mode enabled: {} + {}"
+
+msgid "Минимальный режим"
+msgstr "Minimal mode"
+
+msgid "Одна камера"
+msgstr "Single camera"
+
+msgid "Режим одной камеры"
+msgstr "Single camera mode"
+
+msgid "Скринкаст"
+msgstr "Screencast"
+
+msgid "Открыть папку сохранения видео"
+msgstr "Open saved video folder"
+
+msgid "Не удалось открыть папку сохранения: {}"
+msgstr "Failed to open the save folder: {}"
+
+msgid "не найдено приложение для открытия папок"
+msgstr "no application found to open folders"
+
+msgid "Размер окна, % от экрана"
+msgstr "Window size, % of screen"
+
+msgid "Запись с двух камер"
+msgstr "Record with two cameras"
+
+msgid "Основная камера"
+msgstr "Main camera"
+
+msgid "Фронтальная камера"
+msgstr "Front camera"
+
+msgid "Рамка-маска фронтальной камеры"
+msgstr "Front camera mask frame"
+
+msgid "Положение маски"
+msgstr "Mask position"
+
+msgid "Размер маски фронтальной камеры, %"
+msgstr "Front camera mask size, %"
+
+msgid "Режим двух камер"
+msgstr "Dual camera mode"
+
+msgid "Режим скринкаста (вебкамера + трансляция экрана)"
+msgstr "Screencast mode (webcam + screen broadcast)"
+
+msgid "Режим скринкаста недоступен: нет источника трансляции экрана"
+msgstr "Screencast mode unavailable: no screen broadcast source"
+
+msgid "Для режима скринкаста нужна вебкамера"
+msgstr "Screencast mode requires a webcam"
+
+msgid "Камеры не найдены."
+msgstr "No cameras found."
+
+msgid "Окно: {}×{} ({}% от экрана)"
+msgstr "Window: {}×{} ({}% of screen)"
+
+msgid "Для записи с двух камер подключите вторую камеру."
+msgstr "Connect a second camera to record with two cameras."
+
+msgid "Доступно две камеры: включите режим и выберите основную и фронтальную."
+msgstr "Two cameras available: enable the mode and select the main and front cameras."
+
+msgid "Основная: {}; фронтальная: {}."
+msgstr "Main: {}; front: {}."
+
+msgid "Не удалось создать входы compositor для двух камер"
+msgstr "Failed to create compositor inputs for two cameras"
+
+msgid "Не удалось подключить основную камеру к compositor"
+msgstr "Failed to connect the main camera to compositor"
+
+msgid "Не удалось подключить фронтальную камеру к compositor"
+msgstr "Failed to connect the front camera to compositor"
+
+msgid "Фронтальная камера {} не сообщила доступные режимы"
+msgstr "Front camera {} did not report available modes"
+
+msgid "Не удалось подобрать режим фронтальной камеры {}: {}"
+msgstr "Failed to select a front camera mode {}: {}"
+
+msgid "Основная и фронтальная камеры должны быть разными устройствами"
+msgstr "The main and front cameras must be different devices"
+
+msgid "Без маски"
+msgstr "No mask"
+
+msgid "Скруглённая рамка"
+msgstr "Rounded frame"
+
+msgid "Круглая рамка"
+msgstr "Circle frame"
+
+msgid "Овальная рамка"
+msgstr "Oval frame"
+
+msgid "Трансляция экрана"
+msgstr "Screen broadcast"
+
+msgid "Истекло время ожидания разрешения на захват экрана"
+msgstr "Timed out waiting for screen capture permission"
+
+msgid "Захват экрана отменён пользователем"
+msgstr "Screen capture was cancelled by the user"
+
+msgid "Захват экрана недоступен: нет ximagesrc/X11 или portal/PipeWire на Wayland"
+msgstr "Screen capture is unavailable: no ximagesrc/X11 or portal/PipeWire on Wayland"
+
+msgid "Portal не вернул идентификатор сессии захвата экрана"
+msgstr "Portal did not return a screen capture session handle"
+
+msgid "Portal не вернул поток экрана"
+msgstr "Portal did not return a screen stream"
+
+msgid "Ошибка portal захвата экрана: {}"
+msgstr "Screen capture portal error: {}"
+
+msgid "Portal не разрешил захват экрана (код {})"
+msgstr "Portal did not allow screen capture (code {})"
+
+msgid "Камера для эффектов"
+msgstr "Camera for effects"
+
+msgid "Для трансляции экрана фокус недоступен."
+msgstr "Focus is unavailable for screen broadcast."
+
+msgid "{}: {}"
+msgstr "{}: {}"
+
+msgid "Прямоугольник"
+msgstr "Rectangle"
+
+msgid "Скруглённый прямоугольник"
+msgstr "Rounded rectangle"
+
+msgid "Круг"
+msgstr "Circle"
+
+msgid "В левом верхнем углу"
+msgstr "Top left"
+
+msgid "Сверху по центру"
+msgstr "Top center"
+
+msgid "В правом верхнем углу"
+msgstr "Top right"
+
+msgid "В левом нижнем углу"
+msgstr "Bottom left"
+
+msgid "Снизу по центру"
+msgstr "Bottom center"
+
+msgid "В правом нижнем углу"
+msgstr "Bottom right"
+
+msgid "Не удалось открыть PipeWire-поток экрана: {}"
+msgstr "Failed to open PipeWire screen stream: {}"
+
+msgid "Ожидание разрешения на трансляцию экрана…"
+msgstr "Waiting for screen broadcast permission…"
+
+msgid "Трансляция экрана недоступна; двухкамерный режим выключен."
+msgstr "Screen broadcast is unavailable; dual-camera mode disabled."
+
+msgid "Трансляция экрана недоступна; выбрана камера {}"
+msgstr "Screen broadcast is unavailable; selected camera {}"
+
+msgid "Трансляция экрана недоступна; фронтальная камера: {}"
+msgstr "Screen broadcast is unavailable; front camera: {}"
+
+msgid "Сменить камеры"
+msgstr "Switch cameras"
+
+msgid "Камеры поменяны местами: {} ↔ {}"
+msgstr "Cameras swapped: {} ↔ {}"
+
+msgid "Две камеры"
+msgstr "Dual cameras"
+
+msgid "Запись и файлы"
+msgstr "Recording and files"
+
+msgid "Эффекты"
+msgstr "Effects"
+
+msgid "Разрешение видео: автоматически"
+msgstr "Video resolution: automatic"
+
+msgid "Ширина видео, px"
+msgstr "Video width, px"
+
+msgid "Высота видео, px"
+msgstr "Video height, px"
+
+msgid "Частота кадров видео"
+msgstr "Video frame rate"
+
+msgid "Камера в углу"
+msgstr "Corner camera"
+
+msgid "Разрешение камеры: автоматически"
+msgstr "Camera resolution: automatic"
+
+msgid "Разрешение камеры"
+msgstr "Camera resolution"
+
+msgid "Частота кадров камеры"
+msgstr "Camera frame rate"
+
+msgid "Открыть папку"
+msgstr "Open folder"
+
+msgid "Источник экрана не найден. Скринкаст недоступен."
+msgstr "Screen source not found. Screencast is unavailable."
+
+msgid "Экран: {}×{}@{}; камера в углу: {} ({})."
+msgstr "Screen: {}×{}@{}; corner camera: {} ({})."
+
+msgid "не выбрана"
+msgstr "not selected"
+
+msgid "авто по размеру рамки"
+msgstr "auto by frame size"
+
+msgid "Для скринкаста разрешение камеры задаёт только её поток; общий битрейт записи не меняется."
+msgstr "In screencast, camera resolution affects only its own stream; the common recording bitrate stays unchanged."
+
+msgid "Авто"
+msgstr "Auto"
+
+msgid "Отменить запись"
+msgstr "Cancel recording"
+
+msgid "Запись начнётся через {} с…"
+msgstr "Recording starts in {} s…"
+
+msgid "Запись отменена"
+msgstr "Recording cancelled"
+
+msgid "Экспорт GIF недоступен: не найден ffmpeg"
+msgstr "GIF export is unavailable: ffmpeg not found"
+
+msgid "Экспорт GIF…"
+msgstr "Exporting GIF…"
+
+msgid "Не удалось экспортировать GIF: {}"
+msgstr "Failed to export GIF: {}"
+
+msgid "Показать окно"
+msgstr "Show window"
+
+msgid "Выход"
+msgstr "Quit"
+
+msgid "Показывать веб-камеру в углу"
+msgstr "Show corner webcam"
+
+msgid "Экспортировать GIF после записи"
+msgstr "Export GIF after recording"
+
+msgid "Частота кадров GIF"
+msgstr "GIF frame rate"
+
+msgid "Обратный отсчёт перед записью, с"
+msgstr "Countdown before recording, s"
+
+msgid "отключена"
+msgstr "disabled"
+
+msgid "только экран"
+msgstr "screen only"

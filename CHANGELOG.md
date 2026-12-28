@@ -11,6 +11,17 @@
 со следующих релизов используется тег `vMAJOR.MINOR.PATCH`; исторический тег `0.3.0`
 сохранён без изменений.
 
+### 0.6.0 — 2026-12-28
+
+- Добавлены режимы «Две камеры» и «Скринкаст»: переключение между одной камерой, двумя камерами и трансляцией экрана вынесено в шапку главного окна.
+- В двухкамерном режиме выбираются основная и фронтальная камеры, доступны кнопка смены камер и настройка рамки-маски фронтальной камеры: форма (прямоугольник, скруглённый прямоугольник, круг), положение и размер 10–60 %.
+- Скринкаст захватывает экран через PipeWire-портал (Wayland) или X11. Можно отключить веб-камеру в углу или выбрать её камеру, разрешение и FPS, задать разрешение и FPS записи, обратный отсчёт 0–10 секунд и экспорт GIF с частотой 5–30 кадров/с после остановки записи.
+- В минимальном режиме размер окна задаётся ползунком от 5 до 100 % разрешения экрана; элементы интерфейса уменьшаются пропорционально, а предпросмотр заполняет окно без чёрных полей.
+- Добавлен системный трей StatusNotifierItem с меню «Показать окно», «Начать/Остановить запись» и «Выход». Иконки трея сделаны для светлой и тёмной темы и меняются при начале записи.
+- Качество записи (профиль и битрейт) настраивается отдельно для режимов «Одна камера», «Две камеры» и «Скринкаст».
+- Размытие фона и фокус сохраняются отдельно для каждой камеры.
+- Исправлено открытие папки записей через `xdg-open`/`gio open`, синхронизация переключателя камеры, индикация микрофона в XFCE4 и старом PulseAudio, а также артефакты при записи скринкаста: для экранного потока применяется нижний порог битрейта по разрешению и FPS.
+
 ### 0.5.0 — 2026-12-25
 
 - Исправлена индикация состояния микрофона в главном окне: включённый микрофон отображается как активный, а громкий звук сопровождается заметной индикацией работы микрофона.
@@ -141,6 +152,17 @@
 All notable user-visible changes to Camera Recorder are documented here. Versions follow
 [Semantic Versioning](https://semver.org/). Starting with subsequent releases, Git tags use
 the `vMAJOR.MINOR.PATCH` format; the historical `0.3.0` tag is preserved unchanged.
+
+### 0.6.0 — 2026-12-28
+
+- Added Two cameras and Screencast modes: switching between one camera, two cameras and screen capture is available in the main window header.
+- In Two cameras mode select the main and front cameras, swap them, and configure the front camera mask: shape (rectangle, rounded rectangle, circle), position and size 10–60 %.
+- Screencast captures the screen through the PipeWire portal (Wayland) or X11. The corner webcam can be disabled or configured with its camera, resolution and FPS; recording resolution and FPS, a 0–10 s countdown and GIF export at 5–30 fps after stopping are also available.
+- The minimal mode window size is set from 5 to 100 % of the screen resolution; interface elements scale proportionally and the preview fills the window without black bars.
+- Added a StatusNotifierItem system tray with Show window, Start/Stop recording and Quit menu items. Tray icons are provided for light and dark themes and change while recording.
+- Recording quality (profile and bitrate) is configured separately for Single camera, Two cameras and Screencast modes.
+- Background blur and focus are stored separately for each camera.
+- Fixed opening the recordings folder through `xdg-open`/`gio open`, camera switcher synchronization, microphone indication in XFCE4 and older PulseAudio, and screencast artifacts: the screen stream now has a minimum bitrate floor based on resolution and FPS.
 
 ### 0.5.0 — 2026-12-25
 

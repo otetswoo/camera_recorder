@@ -33,13 +33,13 @@
   <a href="https://github.com/otetswoo/camera_recorder/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Linux-ff9a3c?style=for-the-badge&logo=linux&logoColor=white" alt="Download for Linux"></a>
 </p>
 
-The latest release is [v0.5.0](https://github.com/otetswoo/camera_recorder/releases/tag/v0.5.0). Packages in it are built for `x86_64`:
+The latest release is [v0.6.0](https://github.com/otetswoo/camera_recorder/releases/tag/v0.6.0). Packages in it are built for `x86_64`:
 
-- [RPM for ALT Linux](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder-0.5.0-alt1.x86_64.rpm)
-- [DEB for Debian/Ubuntu](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder_0.5.0_amd64.deb)
-- [Flatpak bundle](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder-0.5.0.flatpak)
-- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/camera-recorder-0.5.0-x86_64.AppImage)
-- [SHA256SUMS](https://github.com/otetswoo/camera_recorder/releases/download/v0.5.0/SHA256SUMS)
+- [RPM for ALT Linux](https://github.com/otetswoo/camera_recorder/releases/download/v0.6.0/camera-recorder-0.6.0-alt1.x86_64.rpm)
+- [DEB for Debian/Ubuntu](https://github.com/otetswoo/camera_recorder/releases/download/v0.6.0/camera-recorder_0.6.0_amd64.deb)
+- [Flatpak bundle](https://github.com/otetswoo/camera_recorder/releases/download/v0.6.0/camera-recorder-0.6.0.flatpak)
+- [AppImage](https://github.com/otetswoo/camera_recorder/releases/download/v0.6.0/camera-recorder-0.6.0-x86_64.AppImage)
+- [SHA256SUMS](https://github.com/otetswoo/camera_recorder/releases/download/v0.6.0/SHA256SUMS)
 
 On ALT Linux, one line downloads the RPM from the latest release, checks it, and installs it with `apt-get`. Installing needs administrator rights (`sudo` or a root session):
 
@@ -60,30 +60,37 @@ The AppImage is not fully self-contained: it uses the system Python, GTK4 and GS
 - Settings are split into 8 categories shown one page at a time; the **Interface** section holds language and appearance theme (Automatic / Light / Dark) and applies changes immediately.
 - Unified modern window header for the main window, Settings and dialogs; light and dark themes switch without a restart.
 - Recording duration timer in the control capsule and minimal panel; when recording stops, a popup shows **“File saved {path}”**.
+- Mode switch in the header: **One camera**, **Two cameras**, **Screencast** and **Minimal mode**; the system tray menu provides Show window, Start/Stop recording and Quit, with separate light and dark theme icons.
 
 **🎥 Camera**
 - Finds V4L2 cameras through sysfs and GStreamer, with stable device IDs from VID/PID/serial data when available — no hard-coded `/dev/videoN`.
 - Lists the camera's real modes: resolution, frame rate and input format (YUYV, MJPG and others). Custom width and height are checked against the same list.
 - Switches cameras and modes; the choice is locked while recording.
+- **Two cameras** mode with a main and a front camera, a swap button, and a front camera mask in rectangle, rounded rectangle or circle form, with six positions and size 10–60 %.
+- **Screen capture** as a source: PipeWire portal on Wayland (GNOME, KDE Plasma and other portals) or X11 capture, with an optional corner webcam that can be disabled or configured separately.
 
 **⚙️ Recording**
 - Three profiles — **Minimal**, **Standard**, **High quality** — or manual resolution, frame rate, input format, video codec, bitrate, container, audio codec, encoder, microphone and output folder.
 - MP4 (H.264 / H.265 + AAC), MKV (H.264 / H.265 / VP9 / AV1 + AAC or Opus) and WebM (VP9 / AV1 + Opus); the exact set depends on the installed GStreamer plugins. Incompatible combinations are refused or replaced with a warning.
 - Unfinished files stay `.part` and are never passed off as completed MP4 recordings.
+- Recording quality (profile and bitrate) is stored separately for **One camera**, **Two cameras** and **Screencast** modes; the screen stream has a resolution/FPS floor for bitrate to avoid blockiness while recording fast-moving content.
+- **Screencast** extras: output resolution and FPS, a 0–10 second countdown before recording, and optional GIF export after stopping at 5–30 fps.
 
 **🎙️ Sound**
 - Optional audio from the selected microphone, gain 0–200 % and a live level display.
-- PulseAudio, PipeWire through its Pulse compatibility layer, and ALSA — all through GStreamer.
+- PulseAudio, PipeWire through its Pulse compatibility layer, and ALSA — all through GStreamer. Older PulseAudio installations (for example on XFCE4) fall back to parsing the text `pactl list sources` output so microphone detection and the level monitor still work.
 
 **🖥️ Preview**
 - Preview is rendered through `gtk4paintablesink`; when that GStreamer sink is unavailable, the fallback `appsink` is used.
 - Inline stream information in the top-right corner of the preview, toggled in Settings.
-- Minimalist window mode (`F11` toggles, `Esc` leaves) and free window resizing with no limits tied to the camera resolution.
+- Minimalist window mode (`F11` toggles, `Esc` leaves), with a window size from 5 to 100 % of the screen resolution; interface controls scale proportionally and the preview fills the window without black bars.
+- Free window resizing with no limits tied to the camera resolution.
 - Start and stop recording with the `Space` key.
 
 **🎯 Focus and blur**
 - V4L2 autofocus and manual absolute focus on cameras that expose these controls; unavailable controls are disabled with the reason shown.
 - Optional background blur: the bundled MediaPipe Selfie Segmentation model (ONNX) runs through OpenCV DNN or ONNX Runtime. The saved preference survives while the components are missing.
+- Focus and background blur are stored separately for each camera; the same camera can use different effects in different shooting modes.
 
 **🩺 Diagnostics without a GUI**
 - `--diagnostics`, `--list-devices`, `--verify-encoders`, `--self-test`, `--gui-selftest` and `--reset-config` work from the terminal and report missing components with package hints.

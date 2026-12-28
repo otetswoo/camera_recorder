@@ -152,12 +152,12 @@ def test_settings_groups_navigation_and_controls(monkeypatch, variant):
         assert len(settings._pilot_groups) == 8
         keys = [key for key, _group in settings._pilot_groups]
         assert keys == [
-            "Камера",
-            "Запись",
+            "Одна камера",
+            "Две камеры",
+            "Скринкаст",
+            "Запись и файлы",
             "Звук",
-            "Эффекты изображения",
-            "Файлы",
-            "Диагностика",
+            "Эффекты",
             "Интерфейс",
             "О приложении",
         ]
@@ -203,9 +203,9 @@ def test_settings_groups_navigation_and_controls(monkeypatch, variant):
             assert settings.theme_dropdown.get_model().get_n_items() == 3
             # Открыта только одна категория, а не длинный список.
             visible = [key for key, group in settings._pilot_groups if group.get_visible()]
-            assert visible == ["Камера"]
+            assert visible == ["Одна камера"]
             # Переход по категориям: показывается только выбранная страница.
-            settings._pilot_nav_buttons[2].emit("clicked")  # Звук
+            settings._pilot_nav_buttons[4].emit("clicked")  # Звук
             _pump(0.3)
             visible = [key for key, group in settings._pilot_groups if group.get_visible()]
             assert visible == ["Звук"]
@@ -217,7 +217,7 @@ def test_settings_groups_navigation_and_controls(monkeypatch, variant):
             assert visible == ["Интерфейс"]
             assert settings.theme_dropdown.get_sensitive() is True
             assert settings._pilot_nav_buttons[6].has_css_class("active")
-            settings._pilot_nav_buttons[3].emit("clicked")  # Эффекты изображения
+            settings._pilot_nav_buttons[5].emit("clicked")  # Эффекты
             _pump(0.3)
             assert settings.blur_scale.get_width() >= 240
             assert settings.blur_enabled.get_height() <= 34

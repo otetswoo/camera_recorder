@@ -583,18 +583,24 @@ def setup_main_window(window, theme: str | None = None) -> str | None:
     return variant
 
 
-def apply_adaptive_state(window, state: str) -> None:
+def apply_adaptive_state(window, state: str, scale: float = 1.0) -> None:
     """Вызывается после штатной адаптации, чтобы сохранить геометрию пилота."""
     variant = getattr(window, "_pilot_variant", None)
     if not variant:
         return
+    try:
+        s = max(0.5, min(1.0, float(scale)))
+    except (TypeError, ValueError):
+        s = 1.0
     if variant == "C":
         margins = {"large": 24, "medium": 20, "compact": 14, "tiny": 10}
     else:
         margins = {"large": 20, "medium": 16, "compact": 12, "tiny": 8}
     window.bottom_bar.set_halign(Gtk.Align.CENTER)
-    window.bottom_bar.set_margin_bottom(margins[state])
-    window.bottom_bar.set_spacing({"large": 12, "medium": 10, "compact": 8, "tiny": 6}[state])
+    window.bottom_bar.set_margin_bottom(max(3, round(margins[state] * s)))
+    window.bottom_bar.set_spacing(
+        max(2, round({"large": 12, "medium": 10, "compact": 8, "tiny": 6}[state] * s))
+    )
 
 
 def _show_category(window, key: str) -> None:

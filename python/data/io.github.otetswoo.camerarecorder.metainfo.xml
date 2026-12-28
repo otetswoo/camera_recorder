@@ -47,6 +47,12 @@
     <control>pointing</control>
   </supports>
   <releases>
+    <release version="0.6.0" date="2026-12-28">
+      <description>
+        <p>Added Two cameras and Screencast modes, separate recording quality per mode, front camera masks, corner webcam, countdown and GIF export; added a system tray with light and dark theme icons; extended minimal mode scaling down to 5% of the screen; fixed folder opening, microphone detection and screencast quality.</p>
+        <p xml:lang="ru">Добавлены режимы «Две камеры» и «Скринкаст», отдельное качество записи для каждого режима, рамки-маски фронтальной камеры, веб-камера в углу, обратный отсчёт и экспорт GIF; добавлен системный трей с иконками для светлой и тёмной темы; минимальный режим масштабируется до 5 % экрана; исправлены открытие папки, обнаружение микрофона и качество скринкаста.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-25">
       <description>
         <p>Fixed microphone state indication in the main window, returned Settings switches to the native GNOME look, added icons to Settings section titles, fixed the Space key after closing Settings, and updated the project description to “modern design”.</p>

@@ -95,7 +95,7 @@ def test_settings_layout_and_controls():
         # В новом интерфейсе настройки разбиты на категории: открываем нужные
         # страницы, чтобы проверить ширину ползунков.
         if hasattr(settings, "_pilot_nav_keys"):
-            for key, attr in (("Звук", "gain_scale"), ("Эффекты изображения", "blur_scale")):
+            for key, attr in (("Звук", "gain_scale"), ("Эффекты", "blur_scale")):
                 if key in settings._pilot_nav_keys:
                     settings._pilot_nav_buttons[settings._pilot_nav_keys.index(key)].emit("clicked")
                     _pump(0.3)

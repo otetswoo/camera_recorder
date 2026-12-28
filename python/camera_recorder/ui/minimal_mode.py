@@ -24,6 +24,8 @@ class MinimalPanel(Gtk.Box):
         self.set_margin_top(20)
 
         self._recording = False
+        self._scale = 1.0
+        self._adaptive_state = "large"
         self.record = record_button()
         self.record.connect("clicked", lambda _button: on_record())
         self.append(self.record)
@@ -76,11 +78,20 @@ class MinimalPanel(Gtk.Box):
     def set_busy(self, busy: bool) -> None:
         self.record.set_sensitive(not busy)
 
-    def set_adaptive(self, state: str) -> None:
+    def set_adaptive(self, state: str, scale: float | None = None) -> None:
+        if scale is not None:
+            self._scale = max(0.5, min(1.0, float(scale)))
+        self._adaptive_state = state
+        s = self._scale
         spacing = {"large": 10, "medium": 8, "compact": 6, "tiny": 4}.get(state, 10)
         margin = {"large": 20, "medium": 16, "compact": 12, "tiny": 8}.get(state, 20)
-        self.set_spacing(spacing)
-        self.set_margin_top(margin)
-        self.set_margin_bottom(margin)
-        self.set_margin_start(margin)
-        self.set_margin_end(margin)
+        self.set_spacing(max(2, round(spacing * s)))
+        scaled_margin = max(4, round(margin * s))
+        self.set_margin_top(scaled_margin)
+        self.set_margin_bottom(scaled_margin)
+        self.set_margin_start(scaled_margin)
+        self.set_margin_end(scaled_margin)
+        self.audio_icon.set_pixel_size(max(12, round(20 * s)))
+
+    def set_scale(self, scale: float) -> None:
+        self.set_adaptive(self._adaptive_state, scale)

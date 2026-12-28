@@ -44,6 +44,16 @@ python3 -m camera_recorder --reset-config
 
 In the graphical interface, select a camera and optionally a microphone, then open Settings to choose the profile, resolution, frame rate, input format, video and audio parameters, focus and background blur. The record button starts and stops recording to the selected folder; the `Space` key does the same. `F11` toggles the minimalist window mode, and `Esc` returns to the normal mode. Changing the camera, profile or mode is blocked during recording.
 
+### Shooting modes and tray
+
+Use the mode switch in the main window header to choose **One camera**, **Two cameras**, **Screencast** or **Minimal mode**.
+
+- **Two cameras:** select the main and front cameras in **Settings → Two cameras**; the swap button in the header exchanges them. The front camera mask supports rectangle, rounded rectangle and circle shapes, six positions and a size from 10 to 60 %. Focus and background blur are stored separately for each camera.
+- **Screencast:** captures the screen through the PipeWire portal on Wayland or X11 capture. In **Settings → Screencast** configure the corner webcam (or disable it), its camera, resolution and FPS, the video resolution and FPS, profile and bitrate, GIF export and FPS (5–30), and the countdown from 0 to 10 seconds before recording.
+- **Per-mode quality:** profile and bitrate are stored separately for **One camera**, **Two cameras** and **Screencast** modes.
+- **System tray:** the StatusNotifierItem menu provides **Show window**, **Start/Stop recording** and **Quit**. Tray icons are supplied for light and dark themes and change while recording.
+- **Minimal mode size:** the slider in **Settings → Interface** sets the window size from 5 to 100 % of the screen resolution; controls scale proportionally and the preview fills the window without black bars.
+
 ### Optional blur dependencies
 
 If OpenCV or ONNX Runtime is not installed system-wide, place optional blur dependencies in `python/.blur-deps` (for example with `python3 -m pip install --target python/.blur-deps numpy opencv-python-headless onnxruntime`) or set `CAMERA_RECORDER_VENDOR` to a directory containing them. The application checks for the bundled model and reports the reason if blur cannot be enabled.

@@ -106,7 +106,8 @@ def build_audio_branch(
         if source.find_property("device") is None:
             raise RuntimeError(_('Источник {} не поддерживает выбор устройства').format(factory))
         source.set_property("device", device.device)
-    source.set_property("do-timestamp", True)
+    if source.find_property("do-timestamp") is not None:
+        source.set_property("do-timestamp", True)
 
     convert = Gst.ElementFactory.make("audioconvert", "audio-convert")
     resample = Gst.ElementFactory.make("audioresample", "audio-resample")

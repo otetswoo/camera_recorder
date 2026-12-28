@@ -248,6 +248,8 @@ class BlurProcessor:
         self.segmenter = TimedSegmenter(PersonSegmenter(path, threads=threads))
         self._mask: np.ndarray | None = None
         self._ema: np.ndarray | None = None
+        self._soft_mask: np.ndarray | None = None
+        self._soft_mask_key: tuple | None = None
         self._counter = 0
         self._force_update = True
         self.last_frame_ms = 0.0
@@ -265,6 +267,8 @@ class BlurProcessor:
     def update_settings(self, settings: BlurSettings) -> None:
         if settings.quality != self.settings.quality:
             self._force_update = True
+            self._soft_mask = None
+            self._soft_mask_key = None
         self.settings = settings
 
     def process(self, frame: np.ndarray) -> np.ndarray:
@@ -272,6 +276,7 @@ class BlurProcessor:
         height, width = frame.shape[:2]
         settings = self.settings
         self._counter += 1
+        mask_updated = False
         if (
             self._mask is None
             or self._force_update
@@ -286,22 +291,36 @@ class BlurProcessor:
                 self._ema = alpha * fresh + (1.0 - alpha) * self._ema
             self._mask = self._ema
             self._force_update = False
+            mask_updated = True
 
         if settings.strength <= 0:
             return frame
 
-        raw_mask = np.asarray(self._mask, dtype=np.float32).copy()
-        mask_started = time.perf_counter()
-        mask = soften_mask(
-            raw_mask,
+        raw_mask = np.asarray(self._mask, dtype=np.float32)
+        mask_key = (
             width,
             height,
-            settings.softness,
-            scale=settings.mask_scale,
-            erode=settings.mask_erode,
-            feather=settings.feather_scale,
+            float(settings.softness),
+            float(settings.mask_scale),
+            int(settings.mask_erode),
+            float(settings.feather_scale),
         )
-        self.last_mask_ms = (time.perf_counter() - mask_started) * 1000.0
+        if mask_updated or self._soft_mask is None or self._soft_mask_key != mask_key:
+            mask_started = time.perf_counter()
+            self._soft_mask = soften_mask(
+                raw_mask,
+                width,
+                height,
+                settings.softness,
+                scale=settings.mask_scale,
+                erode=settings.mask_erode,
+                feather=settings.feather_scale,
+            )
+            self._soft_mask_key = mask_key
+            self.last_mask_ms = (time.perf_counter() - mask_started) * 1000.0
+        else:
+            self.last_mask_ms = 0.0
+        mask = self._soft_mask
         coverage = float(mask.mean())
         self.last_mask_coverage = coverage
         if coverage < 0.01 or float(mask.max()) < 0.05:

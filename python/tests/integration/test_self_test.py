@@ -53,3 +53,55 @@ def test_recording_pipeline_stop_releases_resources(tmp_path):
     state = pipeline.pipeline.get_state(0)[1]
     assert state == Gst.State.NULL
     assert pipeline.worker is None
+
+
+@pytest.mark.integration
+def test_screen_capture_chain_delivers_frames_with_test_source():
+    import gi
+
+    gi.require_version("Gst", "1.0")
+    gi.require_version("GstApp", "1.0")
+    from gi.repository import GLib, Gst
+
+    from camera_recorder.camera.screen import create_screen_capture
+    from camera_recorder.video.pipeline import add_all, ensure_gst, link_many, make
+    from camera_recorder.video.profiles import ModePlan
+
+    ensure_gst()
+    plan = ModePlan(320, 180, 10, 10, False, "YUYV")
+    capture = create_screen_capture(plan, test_pattern=True)
+    pipeline = Gst.Pipeline.new("screen-frame-test")
+    convert = make("videoconvert", name="out-convert")
+    sink = make(
+        "appsink",
+        name="out-sink",
+        emit_signals=True,
+        max_buffers=1,
+        drop=True,
+        sync=False,
+        caps=Gst.Caps.from_string("video/x-raw,format=RGBA"),
+    )
+    elements = [*capture.elements, convert, sink]
+    add_all(pipeline, elements)
+    link_many(elements)
+    result = {}
+
+    def on_sample(appsink):
+        sample = appsink.emit("pull-sample")
+        if sample is not None:
+            structure = sample.get_caps().get_structure(0)
+            result["size"] = (
+                structure.get_value("width"),
+                structure.get_value("height"),
+            )
+            GLib.idle_add(loop.quit)
+        return Gst.FlowReturn.OK
+
+    sink.connect("new-sample", on_sample)
+    pipeline.set_state(Gst.State.PLAYING)
+    loop = GLib.MainLoop()
+    GLib.timeout_add_seconds(6, lambda: (result.setdefault("timeout", True), loop.quit(), False)[-1])
+    loop.run()
+    pipeline.set_state(Gst.State.NULL)
+    capture.close()
+    assert result.get("size") == (320, 180)

@@ -25,6 +25,7 @@ except (ImportError, ValueError):  # pragma: no cover
 from ..audio.devices import AudioDevice
 from ..audio.recording import AudioBranch, build_audio_branch
 from ..camera.device import CameraDevice
+from ..camera.screen import create_screen_capture
 from ..effects.background_blur import BackgroundBlurWorker, BlurSettings
 from ..utils.paths import (
     free_space_bytes,
@@ -33,6 +34,7 @@ from ..utils.paths import (
     recording_file_name,
     unique_path,
 )
+from .dual import attach_dual_compositor
 from .encoders import EncoderInfo, clamp_bitrate, container_spec, set_encoder_bitrate
 from .pipeline import (
     ActualMode,
@@ -68,6 +70,15 @@ class SessionOptions:
     container: str = "mp4"
     audio_codec: str = "aac"
     audio_bitrate_kbps: int = 128
+    front_camera: CameraDevice | None = None
+    front_mask: str = "none"
+    front_mask_position: str | None = None
+    front_mask_size: int | None = None
+    front_blur: BlurSettings | None = None
+    front_width: int | None = None
+    front_height: int | None = None
+    front_fps: int | None = None
+    screen_restore_token: str | None = None
 
 
 class RecordingPipeline:
@@ -90,6 +101,11 @@ class RecordingPipeline:
         self.on_error = on_error
         self.level_callback = None
         self.worker: BackgroundBlurWorker | None = None
+        self.front_worker: BackgroundBlurWorker | None = None
+        self._is_screen = bool(getattr(camera, "is_screen", False)) and not test_pattern
+        self.screen_capture = None
+        self.dual = None
+        self.front_camera = options.front_camera
         self.audio: AudioBranch | None = None
         self.audio_active = False
         self.audio_error: str | None = None
@@ -114,6 +130,7 @@ class RecordingPipeline:
             self._build()
         except Exception:
             self.pipeline.set_state(Gst.State.NULL)
+            self._close_screen_captures()
             raise
 
     def _prepare_output(self) -> None:
@@ -130,37 +147,47 @@ class RecordingPipeline:
     # ------------------------------------------------------------------ build
     def _build(self) -> None:
         elements: list[Gst.Element] = []
-        if self.test_pattern:
-            source = make("videotestsrc", "camera-source", is_live=True, pattern="smpte")
-        else:
-            source = make("v4l2src", "camera-source", device=self.camera.path, do_timestamp=True)
-        elements.append(source)
-        self.capture_caps = make(
-            "capsfilter",
-            "capture-caps",
-            caps=caps(
-                capture_caps_string(
-                    self.mode.width,
-                    self.mode.height,
-                    self.mode.capture_fps,
-                    getattr(self.mode, "format", ""),
-                    self.mode.mjpeg,
-                )
-            ),
-        )
-        elements.append(self.capture_caps)
-        if self.mode.mjpeg:
-            elements.append(make("jpegdec", "jpeg-decoder"))
-        elements.append(make("videoconvert", "capture-convert"))
-        if self.mode.target_fps != self.mode.capture_fps:
-            elements.append(make("videorate", "capture-rate"))
-            elements.append(
-                make(
-                    "capsfilter",
-                    "capture-rate-caps",
-                    caps=caps(f"video/x-raw,framerate={self.mode.target_fps}/1"),
-                )
+        if self._is_screen:
+            self.screen_capture = create_screen_capture(
+                self.mode,
+                prefix="record-screen-",
+                name_prefix="camera",
+                restore_token=self.options.screen_restore_token,
             )
+            elements.extend(self.screen_capture.elements)
+            self.capture_caps = self.screen_capture.output
+        else:
+            if self.test_pattern:
+                source = make("videotestsrc", "camera-source", is_live=True, pattern="smpte")
+            else:
+                source = make("v4l2src", "camera-source", device=self.camera.path, do_timestamp=True)
+            elements.append(source)
+            self.capture_caps = make(
+                "capsfilter",
+                "capture-caps",
+                caps=caps(
+                    capture_caps_string(
+                        self.mode.width,
+                        self.mode.height,
+                        self.mode.capture_fps,
+                        getattr(self.mode, "format", ""),
+                        self.mode.mjpeg,
+                    )
+                ),
+            )
+            elements.append(self.capture_caps)
+            if self.mode.mjpeg:
+                elements.append(make("jpegdec", "jpeg-decoder"))
+            elements.append(make("videoconvert", "capture-convert"))
+            if self.mode.target_fps != self.mode.capture_fps:
+                elements.append(make("videorate", "capture-rate"))
+                elements.append(
+                    make(
+                        "capsfilter",
+                        "capture-rate-caps",
+                        caps=caps(f"video/x-raw,framerate={self.mode.target_fps}/1"),
+                    )
+                )
 
         if self.options.blur is not None and self.options.blur.enabled:
             appsink = make(
@@ -192,7 +219,20 @@ class RecordingPipeline:
                 ),
             )
             tee = make("tee", "camera-tee")
-            tee_elements = [appsrc, make("videoconvert", "blur-convert"), tee]
+            tee_elements = [
+                appsrc,
+                make("videoconvert", "blur-convert"),
+                make("videorate", "blur-rate"),
+                make(
+                    "capsfilter",
+                    "blur-rate-caps",
+                    caps=caps(
+                        f"video/x-raw,format=BGR,width={self.mode.width},"
+                        f"height={self.mode.height},framerate={self.mode.target_fps}/1"
+                    ),
+                ),
+                tee,
+            ]
             add_all(self.pipeline, tee_elements)
             self._link(tee_elements)
             self.worker = BackgroundBlurWorker(
@@ -210,6 +250,37 @@ class RecordingPipeline:
             self._link(elements)
         self.tee = tee
 
+        output_tee = self.tee
+        if self.options.front_camera is not None:
+            if (
+                self.options.front_camera.id == self.camera.id
+                or self.options.front_camera.path == self.camera.path
+            ):
+                raise RecordingPipelineError(
+                    _('Основная и фронтальная камеры должны быть разными устройствами')
+                )
+            self.dual = attach_dual_compositor(
+                self.pipeline,
+                self.tee,
+                self.mode.width,
+                self.mode.height,
+                self.mode.target_fps,
+                self.options.front_camera,
+                self.options.front_mask,
+                test_pattern=self.test_pattern,
+                prefix="record-dual-",
+                front_blur=self.options.front_blur,
+                front_restore_token=self.options.screen_restore_token,
+                front_mask_position=self.options.front_mask_position,
+                front_mask_size=self.options.front_mask_size,
+                front_width=self.options.front_width,
+                front_height=self.options.front_height,
+                front_fps=self.options.front_fps,
+                compact_front=bool(getattr(self.camera, "is_screen", False)),
+            )
+            self.front_worker = self.dual.front_worker
+            output_tee = self.dual.output_tee
+
         # --- предпросмотр ------------------------------------------------
         preview_elements = [
             make(
@@ -224,7 +295,7 @@ class RecordingPipeline:
             self._create_preview_sink(),
         ]
         add_all(self.pipeline, preview_elements)
-        self._link([tee, *preview_elements])
+        self._link([output_tee, *preview_elements])
 
         # --- видеоветвь записи -------------------------------------------
         queue = make(
@@ -248,7 +319,7 @@ class RecordingPipeline:
         filesink.set_property("async", False)
         record_elements = [queue, convert, encoder, parser, mux, filesink]
         add_all(self.pipeline, record_elements)
-        self._link([tee, queue, convert, encoder, parser])
+        self._link([output_tee, queue, convert, encoder, parser])
 
         video_pad = None
         try:
@@ -284,6 +355,14 @@ class RecordingPipeline:
                 self.audio_error = str(error)
 
         self._setup_bus()
+
+    def _close_screen_captures(self) -> None:
+        if self.dual is not None and getattr(self.dual, "front_screen_capture", None) is not None:
+            self.dual.front_screen_capture.close()
+            self.dual.front_screen_capture = None
+        if self.screen_capture is not None:
+            self.screen_capture.close()
+            self.screen_capture = None
 
     def _link(self, elements: list[Gst.Element]) -> None:
         for left, right in zip(elements, elements[1:]):
@@ -354,6 +433,8 @@ class RecordingPipeline:
             self._bus_error = None
         if self.worker is not None:
             self.worker.start()
+        if self.front_worker is not None:
+            self.front_worker.start()
         result = self.pipeline.set_state(Gst.State.PLAYING)
         if result == Gst.StateChangeReturn.FAILURE:
             self.abort()
@@ -380,7 +461,7 @@ class RecordingPipeline:
         if error_message:
             self.abort()
             raise RecordingPipelineError(error_message)
-        if not self.test_pattern and self.capture_caps is not None:
+        if not self.test_pattern and not self._is_screen and self.capture_caps is not None:
             deadline = time.monotonic() + 1.0
             while time.monotonic() < deadline and self.actual_mode is None:
                 pad = self.capture_caps.get_static_pad("src")
@@ -402,13 +483,19 @@ class RecordingPipeline:
                 )
         self._started = time.monotonic()
         log.info(
-            "запись: %s, %s, %s, %d Кбит/с, звук=%s%s",
+            "запись: %s, %s, %s, %d Кбит/с, звук=%s%s%s",
             self.final_path,
             self.options.encoder.factory,
             self.mode.label,
             self.bitrate,
             "да" if self.audio_active else "нет",
             ", размытие" if self.worker else "",
+            ", экран" if self._is_screen else "",
+            (
+                f", вторая камера: {self.options.front_camera.name} ({self.options.front_mask})"
+                if self.options.front_camera is not None
+                else ""
+            ),
         )
 
     def stop(self, timeout: float = FINALIZE_TIMEOUT) -> Path:
@@ -427,6 +514,9 @@ class RecordingPipeline:
         self.pipeline.set_state(Gst.State.NULL)
         if self.worker is not None:
             self.worker.stop()
+        if self.front_worker is not None:
+            self.front_worker.stop()
+        self._close_screen_captures()
         if not completed and error_message is None:
             error_message = _('запись не завершилась за отведённое время')
         if not self.part_path.exists():
@@ -448,6 +538,9 @@ class RecordingPipeline:
         self.pipeline.set_state(Gst.State.NULL)
         if self.worker is not None:
             self.worker.stop()
+        if self.front_worker is not None:
+            self.front_worker.stop()
+        self._close_screen_captures()
         self.part_path.unlink(missing_ok=True)
 
     @property

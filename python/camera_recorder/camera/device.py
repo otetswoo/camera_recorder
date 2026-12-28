@@ -19,10 +19,15 @@ class CameraDevice:
     serial: str = ""
     modes: tuple[VideoMode, ...] = ()
     focus: FocusCapabilities = field(default_factory=FocusCapabilities)
+    kind: str = "camera"
 
     @property
     def label(self) -> str:
         return self.name
+
+    @property
+    def is_screen(self) -> bool:
+        return self.kind == "screen"
 
     @property
     def detail(self) -> str:

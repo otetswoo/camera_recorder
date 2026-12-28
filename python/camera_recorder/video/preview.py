@@ -20,7 +20,9 @@ except (ImportError, ValueError):  # pragma: no cover - GTK обязателен
     Gdk = None
 
 from ..camera.device import CameraDevice
+from ..camera.screen import create_screen_capture
 from ..effects.background_blur import BackgroundBlurWorker, BlurSettings
+from .dual import attach_dual_compositor
 from .pipeline import (
     ActualMode,
     PipelineError,
@@ -47,6 +49,16 @@ class PreviewPipeline:
         test_pattern: bool = False,
         on_error=None,
         on_frame=None,
+        front_camera=None,
+        front_mask: str = "none",
+        front_mask_position: str | None = None,
+        front_mask_size: int | None = None,
+        front_blur: BlurSettings | None = None,
+        front_width: int | None = None,
+        front_height: int | None = None,
+        front_fps: int | None = None,
+        screen_restore_token: str | None = None,
+        cancel_event=None,
     ) -> None:
         ensure_gst()
         self.camera = camera
@@ -55,6 +67,20 @@ class PreviewPipeline:
         self.test_pattern = test_pattern
         self.on_error = on_error
         self.on_frame = on_frame
+        self.front_camera = front_camera
+        self.front_mask = front_mask
+        self.front_mask_position = front_mask_position
+        self.front_mask_size = front_mask_size
+        self.front_width = front_width
+        self.front_height = front_height
+        self.front_fps = front_fps
+        self.front_blur = front_blur if front_blur and front_blur.enabled else None
+        self._is_screen = bool(getattr(camera, "is_screen", False)) and not test_pattern
+        self.screen_restore_token = screen_restore_token
+        self.cancel_event = cancel_event
+        self.screen_capture = None
+        self.dual = None
+        self.front_worker: BackgroundBlurWorker | None = None
         self.level_callback = None
         self.worker: BackgroundBlurWorker | None = None
         self._stopping = False
@@ -71,42 +97,62 @@ class PreviewPipeline:
         self.capture_caps: Gst.Element | None = None
         self.actual_mode: ActualMode | None = None
         self.negotiated_caps_text: str | None = None
-        self._build()
+        try:
+            self._build()
+        except Exception:
+            if self.dual is not None and getattr(self.dual, "front_screen_capture", None) is not None:
+                self.dual.front_screen_capture.close()
+                self.dual.front_screen_capture = None
+            if self.screen_capture is not None:
+                self.screen_capture.close()
+                self.screen_capture = None
+            raise
 
     # ------------------------------------------------------------------ build
     def _build(self) -> None:
         elements: list[Gst.Element] = []
-        if self.test_pattern:
-            source = make("videotestsrc", "camera-source", is_live=True, pattern="smpte")
-        else:
-            source = make("v4l2src", "camera-source", device=self.camera.path, do_timestamp=True)
-        elements.append(source)
-        self.capture_caps = make(
-            "capsfilter",
-            "capture-caps",
-            caps=caps(
-                capture_caps_string(
-                    self.mode.width,
-                    self.mode.height,
-                    self.mode.capture_fps,
-                    getattr(self.mode, "format", ""),
-                    self.mode.mjpeg,
-                )
-            ),
-        )
-        elements.append(self.capture_caps)
-        if self.mode.mjpeg:
-            elements.append(make("jpegdec", "jpeg-decoder"))
-        elements.append(make("videoconvert", "capture-convert"))
-        if self.mode.target_fps != self.mode.capture_fps:
-            elements.append(make("videorate", "frame-rate"))
-            elements.append(
-                make(
-                    "capsfilter",
-                    "rate-caps",
-                    caps=caps(f"video/x-raw,framerate={self.mode.target_fps}/1"),
-                )
+        if self._is_screen:
+            self.screen_capture = create_screen_capture(
+                self.mode,
+                prefix="preview-screen-",
+                name_prefix="camera",
+                restore_token=self.screen_restore_token,
+                cancel_event=self.cancel_event,
             )
+            elements.extend(self.screen_capture.elements)
+            self.capture_caps = self.screen_capture.output
+        else:
+            if self.test_pattern:
+                source = make("videotestsrc", "camera-source", is_live=True, pattern="smpte")
+            else:
+                source = make("v4l2src", "camera-source", device=self.camera.path, do_timestamp=True)
+            elements.append(source)
+            self.capture_caps = make(
+                "capsfilter",
+                "capture-caps",
+                caps=caps(
+                    capture_caps_string(
+                        self.mode.width,
+                        self.mode.height,
+                        self.mode.capture_fps,
+                        getattr(self.mode, "format", ""),
+                        self.mode.mjpeg,
+                    )
+                ),
+            )
+            elements.append(self.capture_caps)
+            if self.mode.mjpeg:
+                elements.append(make("jpegdec", "jpeg-decoder"))
+            elements.append(make("videoconvert", "capture-convert"))
+            if self.mode.target_fps != self.mode.capture_fps:
+                elements.append(make("videorate", "frame-rate"))
+                elements.append(
+                    make(
+                        "capsfilter",
+                        "rate-caps",
+                        caps=caps(f"video/x-raw,framerate={self.mode.target_fps}/1"),
+                    )
+                )
 
         if self.blur is not None:
             self.appsink = make(
@@ -142,6 +188,15 @@ class PreviewPipeline:
             tee_elements = [
                 self.appsrc,
                 make("videoconvert", "blur-convert"),
+                make("videorate", "blur-rate"),
+                make(
+                    "capsfilter",
+                    "blur-rate-caps",
+                    caps=caps(
+                        f"video/x-raw,format=BGR,width={self.mode.width},"
+                        f"height={self.mode.height},framerate={self.mode.target_fps}/1"
+                    ),
+                ),
             ]
             self.tee = make("tee", "camera-tee")
             tee_elements.append(self.tee)
@@ -161,6 +216,31 @@ class PreviewPipeline:
             add_all(self.pipeline, elements)
             self._link(elements)
 
+        output_tee = self.tee
+        if self.front_camera is not None:
+            self.dual = attach_dual_compositor(
+                self.pipeline,
+                self.tee,
+                self.mode.width,
+                self.mode.height,
+                self.mode.target_fps,
+                self.front_camera,
+                self.front_mask,
+                test_pattern=self.test_pattern,
+                prefix="preview-dual-",
+                front_blur=self.front_blur,
+                front_restore_token=self.screen_restore_token,
+                front_mask_position=self.front_mask_position,
+                front_mask_size=self.front_mask_size,
+                front_width=self.front_width,
+                front_height=self.front_height,
+                front_fps=self.front_fps,
+                compact_front=self._is_screen,
+                cancel_event=self.cancel_event,
+            )
+            self.front_worker = self.dual.front_worker
+            output_tee = self.dual.output_tee
+
         preview_queue = make(
             "queue",
             "preview-queue",
@@ -175,7 +255,7 @@ class PreviewPipeline:
         preview_elements = [preview_queue, preview_convert, preview_sink]
         add_all(self.pipeline, preview_elements)
         self._link(preview_elements)
-        self._link([self.tee, preview_queue])
+        self._link([output_tee, preview_queue])
 
         self._setup_bus()
 
@@ -229,8 +309,13 @@ class PreviewPipeline:
 
     # ------------------------------------------------------------------ state
     def start(self) -> None:
+        if self.cancel_event is not None and self.cancel_event.is_set():
+            self.stop()
+            raise PipelineError(_('не удалось запустить камеру'))
         if self.worker is not None:
             self.worker.start()
+        if self.front_worker is not None:
+            self.front_worker.start()
         result = self.pipeline.set_state(Gst.State.PLAYING)
         if result == Gst.StateChangeReturn.FAILURE:
             self.stop()
@@ -240,8 +325,14 @@ class PreviewPipeline:
             if state_result == Gst.StateChangeReturn.FAILURE or state != Gst.State.PLAYING:
                 self.stop()
                 raise PipelineError(_('камера не перешла в состояние PLAYING'))
-        self.actual_mode = self._read_negotiated_mode()
-        if not self.test_pattern:
+        if self.cancel_event is not None and self.cancel_event.is_set():
+            self.stop()
+            raise PipelineError(_('не удалось запустить камеру'))
+        if self._is_screen:
+            self.actual_mode = self._read_negotiated_mode()
+        else:
+            self.actual_mode = self._read_negotiated_mode()
+        if not self.test_pattern and not self._is_screen:
             if self.actual_mode is None:
                 self.stop()
                 raise PipelineError(_('не удалось подтвердить параметры видеопотока (negotiated caps)'))
@@ -252,12 +343,18 @@ class PreviewPipeline:
                     _('камера не применила выбранный режим {}; фактически {}×{}@{:g} {}').format(self.mode.label, actual.width, actual.height, actual.fps, actual.format)
                 )
         log.info(
-            "предпросмотр: %s, %s, подтверждено: %s, sink=%s%s",
+            "предпросмотр: %s, %s, подтверждено: %s, sink=%s%s%s%s",
             self.camera.name,
             self.mode.label,
             self.actual_mode,
             self.sink_kind,
             ", размытие" if self.worker else "",
+            ", экран" if self._is_screen else "",
+            (
+                f", вторая камера: {self.front_camera.name} ({self.front_mask})"
+                if getattr(self, "front_camera", None) is not None
+                else ""
+            ),
         )
 
     def _read_negotiated_mode(self) -> ActualMode | None:
@@ -287,6 +384,14 @@ class PreviewPipeline:
         self._wait_for_null(1.0)
         if self.worker is not None:
             self.worker.stop()
+        if self.front_worker is not None:
+            self.front_worker.stop()
+        if self.dual is not None and getattr(self.dual, "front_screen_capture", None) is not None:
+            self.dual.front_screen_capture.close()
+            self.dual.front_screen_capture = None
+        if self.screen_capture is not None:
+            self.screen_capture.close()
+            self.screen_capture = None
         if self._bus is not None and self._bus_watch:
             self._bus.remove_signal_watch()
             self._bus_watch = False

@@ -140,6 +140,78 @@ def _friendly_name(
     return _clean(description) or _clean(source_name) or source_name
 
 
+def _pactl_text_sources() -> list[dict[str, Any]]:
+    """Резервный разбор `pactl list sources` для старых версий PulseAudio."""
+    output = _run_pactl("list", "sources")
+    if not output:
+        return []
+    items: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    for raw_line in output.splitlines():
+        line = raw_line.strip()
+        if line.startswith("Source #"):
+            if current is not None and current.get("name"):
+                items.append(current)
+            current = {"name": "", "description": "", "properties": {}}
+            continue
+        if current is None:
+            continue
+        if line.startswith("Name:"):
+            current["name"] = line.split(":", 1)[1].strip()
+        elif line.startswith("Description:"):
+            current["description"] = line.split(":", 1)[1].strip()
+        elif "=" in line and current.get("name"):
+            key, value = line.split("=", 1)
+            key = key.strip()
+            if key in (
+                "device.description",
+                "device.product.name",
+                "device.name",
+                "alsa.card_name",
+                "alsa.components",
+                "node.name",
+                "node.description",
+            ):
+                current["properties"][key] = value.strip().strip('"')
+    if current is not None and current.get("name"):
+        items.append(current)
+    return items
+
+
+def _devices_from_pactl_items(
+    items: list[dict[str, Any]],
+    cameras: list[CameraDevice],
+) -> list[AudioDevice]:
+    devices: list[AudioDevice] = []
+    default = _default_source()
+    used_names: dict[str, int] = {}
+    for item in items:
+        name = str(item.get("name", ""))
+        if not name or name.endswith(".monitor") or ".monitor." in name:
+            continue
+        properties = item.get("properties") or {}
+        if not isinstance(properties, dict):
+            properties = {}
+        description = str(item.get("description") or "")
+        camera = _match_camera(cameras, _property_text(properties, name, description))
+        friendly = _friendly_name(name, description, properties, camera)
+        count = used_names.get(friendly, 0) + 1
+        used_names[friendly] = count
+        if count > 1:
+            friendly = f"{friendly} ({count})"
+        devices.append(
+            AudioDevice(
+                id=f"pulse:{name}",
+                name=friendly,
+                device=name,
+                linked_camera=camera.id if camera else None,
+                is_default=name == default,
+            )
+        )
+    devices.sort(key=lambda device: (not device.is_default, device.name.lower()))
+    return devices
+
+
 def discover_audio(cameras: list[CameraDevice] | None = None) -> list[AudioDevice]:
     cameras = cameras or []
     output = _run_pactl("-f", "json", "list", "sources")
@@ -150,38 +222,16 @@ def discover_audio(cameras: list[CameraDevice] | None = None) -> list[AudioDevic
             log.warning("не удалось разобрать JSON pactl: %s", error)
             items = []
         if isinstance(items, list):
-            devices: list[AudioDevice] = []
-            default = _default_source()
-            used_names: dict[str, int] = {}
-            for item in items:
-                name = str(item.get("name", ""))
-                if not name or name.endswith(".monitor") or ".monitor." in name:
-                    continue
-                properties = item.get("properties") or {}
-                if not isinstance(properties, dict):
-                    properties = {}
-                description = str(item.get("description") or "")
-                camera = _match_camera(
-                    cameras, _property_text(properties, name, description)
-                )
-                friendly = _friendly_name(name, description, properties, camera)
-                count = used_names.get(friendly, 0) + 1
-                used_names[friendly] = count
-                if count > 1:
-                    friendly = f"{friendly} ({count})"
-                devices.append(
-                    AudioDevice(
-                        id=f"pulse:{name}",
-                        name=friendly,
-                        device=name,
-                        linked_camera=camera.id if camera else None,
-                        is_default=name == default,
-                    )
-                )
-            devices.sort(key=lambda device: (not device.is_default, device.name.lower()))
+            devices = _devices_from_pactl_items(items, cameras)
             if devices:
                 log.info("аудиоисточники: %s", ", ".join(device.label for device in devices))
                 return devices
+    # В старом PulseAudio (часто XFCE4) нет `pactl -f json`; разбираем
+    # текстовый список, чтобы монитор уровня использовал pulsesrc.
+    text_devices = _devices_from_pactl_items(_pactl_text_sources(), cameras)
+    if text_devices:
+        log.info("аудиоисточники: %s", ", ".join(device.label for device in text_devices))
+        return text_devices
     return _fallback_devices(cameras)
 
 
@@ -294,6 +344,13 @@ def _fallback_devices(cameras: list[CameraDevice]) -> list[AudioDevice]:
                     api="pulse",
                 )
             )
+        result.sort(
+            key=lambda device: (
+                not device.is_default,
+                device.api == "alsa",
+                device.name.lower(),
+            )
+        )
         return result
     except Exception as error:  # noqa: BLE001
         log.warning("резервное обнаружение аудио не удалось: %s", error)
@@ -331,7 +388,8 @@ def probe_audio(device: AudioDevice, timeout: float = 1.0) -> tuple[bool, str]:
         if source.find_property("device") is None:
             return False, _('источник {} не поддерживает выбор устройства').format(factory)
         source.set_property("device", device.device)
-    source.set_property("do-timestamp", True)
+    if source.find_property("do-timestamp") is not None:
+        source.set_property("do-timestamp", True)
     sink.set_property("sync", False)
     pipeline.add(source)
     pipeline.add(sink)

@@ -19,7 +19,24 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
 from .. import APP_NAME, APP_ID, PROJECT_URL, __version__
-from ..config import Config, StoredFocus, normalize_theme
+from ..config import (
+    Config,
+    MAX_MINIMAL_WINDOW_PERCENT,
+    MIN_MINIMAL_WINDOW_PERCENT,
+    StoredFocus,
+    normalize_theme,
+)
+from ..front_mask import (
+    MAX_MASK_SIZE,
+    MIN_MASK_SIZE,
+    MASK_ORDER,
+    MASK_POSITION_ORDER,
+    mask_labels,
+    mask_position_labels,
+    normalize_mask,
+    normalize_mask_position,
+    normalize_mask_size,
+)
 from ..video import compatibility, encoders
 from ..video.profiles import (
     PROFILE_ORDER,
@@ -33,9 +50,16 @@ from ..video.profiles import (
     normalize_profile,
 )
 from . import pilot
+from .geometry import minimal_window_size
 from .widgets import dropdown, level_bar, section_header
 
 log = logging.getLogger(__name__)
+
+
+def _shorten_label(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: max(1, limit - 1)] + "…"
 
 
 class SettingsWindow(Gtk.Window):
@@ -62,6 +86,16 @@ class SettingsWindow(Gtk.Window):
         self._custom_dialog = None
         self._pending_profile_key: str | None = None
         self._profile_idle_id = 0
+        self._pending_dual_action: tuple[str, str] | None = None
+        self._dual_action_idle_id = 0
+        self._pending_mask_size: int | None = None
+        self._mask_size_timeout_id = 0
+        self._dual_camera_ids: list[str] = []
+        self._effects_camera_ids: list[str] = []
+        self._screencast_camera_ids: list[str] = []
+        self._screencast_camera_modes: list = []
+        self._screencast_resolutions: list[tuple[int, int]] = []
+        self._screencast_rates: list[int] = []
 
         # Окно использует системные декорации GNOME: собственные кнопки
         # закрытия и Gtk.HeaderBar не создаются, поэтому дублирования
@@ -110,8 +144,40 @@ class SettingsWindow(Gtk.Window):
         self.theme_hint.add_css_class("hint")
         box.append(self.theme_hint)
 
-        # --- камера -------------------------------------------------------
-        box.append(self._section(_('Камера')))
+        self.minimal_mode = Gtk.Switch()
+        self.minimal_mode.connect("notify::active", self._on_minimal_mode)
+        box.append(self._row(_('Минимальный режим'), self.minimal_mode))
+
+        self.minimal_percent_scale = Gtk.Scale.new_with_range(
+            Gtk.Orientation.HORIZONTAL,
+            MIN_MINIMAL_WINDOW_PERCENT,
+            MAX_MINIMAL_WINDOW_PERCENT,
+            5,
+        )
+        self.minimal_percent_scale.set_draw_value(True)
+        self.minimal_percent_scale.set_digits(0)
+        self.minimal_percent_scale.set_value(40)
+        self.minimal_percent_scale.connect("value-changed", self._on_minimal_percent)
+        box.append(
+            self._row(
+                _('Размер окна, % от экрана'),
+                self.minimal_percent_scale,
+                expand=True,
+            )
+        )
+        self.minimal_hint = Gtk.Label(xalign=0, wrap=True)
+        self.minimal_hint.add_css_class("hint")
+        box.append(self.minimal_hint)
+
+        self.show_stream_info = Gtk.Switch()
+        self.show_stream_info.set_tooltip_text(
+            _('Показывать техническую информацию о потоке в главном окне')
+        )
+        self.show_stream_info.connect("notify::active", self._on_show_stream_info)
+        box.append(self._row(_('Показывать информацию о потоке'), self.show_stream_info))
+
+        # --- одна камера --------------------------------------------------
+        box.append(self._section(_('Одна камера')))
         self.camera_label = Gtk.Label(xalign=0, wrap=True)
         self.camera_label.add_css_class("hint")
         box.append(self.camera_label)
@@ -131,8 +197,6 @@ class SettingsWindow(Gtk.Window):
         self.focus_status.add_css_class("hint")
         box.append(self.focus_status)
 
-        # --- запись -------------------------------------------------------
-        box.append(self._section(_('Запись')))
         self.profile_dropdown = dropdown([profile_title(key) for key in PROFILE_ORDER])
         self.profile_dropdown.connect("notify::selected", self._on_profile)
         box.append(self._row(_('Профиль'), self.profile_dropdown))
@@ -151,6 +215,173 @@ class SettingsWindow(Gtk.Window):
         self.format_dropdown.connect("notify::selected", self._on_format)
         box.append(self._row(_('Формат камеры'), self.format_dropdown))
 
+        # --- две камеры ---------------------------------------------------
+        box.append(self._section(_('Две камеры')))
+        self.dual_enabled = Gtk.Switch()
+        self.dual_enabled.connect("notify::active", self._on_dual_enabled)
+        box.append(self._row(_('Запись с двух камер'), self.dual_enabled))
+
+        self.dual_primary_dropdown = dropdown(["—"])
+        self.dual_primary_dropdown.connect("notify::selected", self._on_dual_primary)
+        box.append(self._row(_('Основная камера'), self.dual_primary_dropdown))
+
+        self.dual_front_dropdown = dropdown(["—"])
+        self.dual_front_dropdown.connect("notify::selected", self._on_dual_front)
+        box.append(self._row(_('Фронтальная камера'), self.dual_front_dropdown))
+
+        self.dual_mask_dropdown = dropdown(mask_labels())
+        self.dual_mask_dropdown.connect("notify::selected", self._on_dual_mask)
+        box.append(self._row(_('Рамка-маска фронтальной камеры'), self.dual_mask_dropdown))
+
+        self.dual_position_dropdown = dropdown(mask_position_labels())
+        self.dual_position_dropdown.connect("notify::selected", self._on_dual_position)
+        box.append(self._row(_('Положение маски'), self.dual_position_dropdown))
+
+        self.dual_mask_size_scale = Gtk.Scale.new_with_range(
+            Gtk.Orientation.HORIZONTAL, MIN_MASK_SIZE, MAX_MASK_SIZE, 5
+        )
+        self.dual_mask_size_scale.set_draw_value(True)
+        self.dual_mask_size_scale.set_digits(0)
+        self.dual_mask_size_scale.connect("value-changed", self._on_dual_mask_size)
+        box.append(
+            self._row(
+                _('Размер маски фронтальной камеры, %'),
+                self.dual_mask_size_scale,
+                expand=True,
+            )
+        )
+
+        self.dual_profile_dropdown = dropdown([profile_title(key) for key in PROFILE_ORDER])
+        self.dual_profile_dropdown.connect(
+            "notify::selected", lambda widget, param: self._on_mode_profile("dual", widget, param)
+        )
+        box.append(self._row(_('Профиль'), self.dual_profile_dropdown))
+        self.dual_bitrate_spin = Gtk.SpinButton.new_with_range(100, 20000, 100)
+        self.dual_bitrate_spin.set_numeric(True)
+        self.dual_bitrate_spin.connect(
+            "value-changed", lambda widget: self._on_mode_bitrate("dual", widget)
+        )
+        box.append(self._row(_('Видеобитрейт, Кбит/с'), self.dual_bitrate_spin))
+
+        self.dual_status = Gtk.Label(xalign=0, wrap=True)
+        self.dual_status.add_css_class("hint")
+        box.append(self.dual_status)
+
+        # --- скринкаст ----------------------------------------------------
+        box.append(self._section(_('Скринкаст')))
+        self.screencast_status = Gtk.Label(xalign=0, wrap=True)
+        self.screencast_status.add_css_class("hint")
+        box.append(self.screencast_status)
+
+        self.screencast_camera_enabled = Gtk.Switch()
+        self.screencast_camera_enabled.connect(
+            "notify::active", self._on_screencast_camera_enabled
+        )
+        box.append(self._row(_('Показывать веб-камеру в углу'), self.screencast_camera_enabled))
+
+        self.screencast_gif_export = Gtk.Switch()
+        self.screencast_gif_export.connect(
+            "notify::active", self._on_screencast_gif_export
+        )
+        box.append(self._row(_('Экспортировать GIF после записи'), self.screencast_gif_export))
+
+        self.screencast_gif_fps_spin = Gtk.SpinButton.new_with_range(5, 30, 1)
+        self.screencast_gif_fps_spin.set_numeric(True)
+        self.screencast_gif_fps_spin.connect("value-changed", self._on_screencast_gif_fps)
+        box.append(self._row(_('Частота кадров GIF'), self.screencast_gif_fps_spin))
+
+        self.screencast_countdown_spin = Gtk.SpinButton.new_with_range(0, 10, 1)
+        self.screencast_countdown_spin.set_numeric(True)
+        self.screencast_countdown_spin.connect(
+            "value-changed", self._on_screencast_countdown
+        )
+        box.append(
+            self._row(_('Обратный отсчёт перед записью, с'), self.screencast_countdown_spin)
+        )
+
+        self.screencast_profile_dropdown = dropdown([profile_title(key) for key in PROFILE_ORDER])
+        self.screencast_profile_dropdown.connect(
+            "notify::selected",
+            lambda widget, param: self._on_mode_profile("screencast", widget, param),
+        )
+        box.append(self._row(_('Профиль'), self.screencast_profile_dropdown))
+        self.screencast_bitrate_spin = Gtk.SpinButton.new_with_range(100, 20000, 100)
+        self.screencast_bitrate_spin.set_numeric(True)
+        self.screencast_bitrate_spin.connect(
+            "value-changed", lambda widget: self._on_mode_bitrate("screencast", widget)
+        )
+        box.append(self._row(_('Видеобитрейт, Кбит/с'), self.screencast_bitrate_spin))
+
+        self.screencast_output_auto = Gtk.Switch()
+        self.screencast_output_auto.connect("notify::active", self._on_screencast_output_auto)
+        box.append(self._row(_('Разрешение видео: автоматически'), self.screencast_output_auto))
+
+        self.screencast_output_width_spin = Gtk.SpinButton.new_with_range(160, 7680, 2)
+        self.screencast_output_width_spin.set_numeric(True)
+        self.screencast_output_width_spin.connect("value-changed", self._on_screencast_output_changed)
+        box.append(self._row(_('Ширина видео, px'), self.screencast_output_width_spin))
+
+        self.screencast_output_height_spin = Gtk.SpinButton.new_with_range(120, 4320, 2)
+        self.screencast_output_height_spin.set_numeric(True)
+        self.screencast_output_height_spin.connect("value-changed", self._on_screencast_output_changed)
+        box.append(self._row(_('Высота видео, px'), self.screencast_output_height_spin))
+
+        self.screencast_output_fps_dropdown = dropdown([_('Авто'), "24", "25", "30"])
+        self.screencast_output_fps_dropdown.connect(
+            "notify::selected", self._on_screencast_output_changed
+        )
+        box.append(self._row(_('Частота кадров видео'), self.screencast_output_fps_dropdown))
+
+        self.screencast_camera_dropdown = dropdown(["—"])
+        self.screencast_camera_dropdown.connect("notify::selected", self._on_screencast_camera)
+        box.append(self._row(_('Камера в углу'), self.screencast_camera_dropdown))
+
+        self.screencast_camera_auto = Gtk.Switch()
+        self.screencast_camera_auto.connect("notify::active", self._on_screencast_camera_auto)
+        box.append(self._row(_('Разрешение камеры: автоматически'), self.screencast_camera_auto))
+
+        self.screencast_camera_resolution_dropdown = dropdown(["—"])
+        self.screencast_camera_resolution_dropdown.connect(
+            "notify::selected", self._on_screencast_camera_resolution
+        )
+        box.append(self._row(_('Разрешение камеры'), self.screencast_camera_resolution_dropdown))
+
+        self.screencast_camera_fps_dropdown = dropdown([_('Авто')])
+        self.screencast_camera_fps_dropdown.connect(
+            "notify::selected", self._on_screencast_camera_resolution
+        )
+        box.append(self._row(_('Частота кадров камеры'), self.screencast_camera_fps_dropdown))
+
+        self.screencast_hint = Gtk.Label(xalign=0, wrap=True)
+        self.screencast_hint.add_css_class("hint")
+        box.append(self.screencast_hint)
+
+        self.screencast_mask_dropdown = dropdown(mask_labels())
+        self.screencast_mask_dropdown.connect("notify::selected", self._on_dual_mask)
+        box.append(
+            self._row(_('Рамка-маска фронтальной камеры'), self.screencast_mask_dropdown)
+        )
+        self.screencast_position_dropdown = dropdown(mask_position_labels())
+        self.screencast_position_dropdown.connect(
+            "notify::selected", self._on_dual_position
+        )
+        box.append(self._row(_('Положение маски'), self.screencast_position_dropdown))
+        self.screencast_mask_size_scale = Gtk.Scale.new_with_range(
+            Gtk.Orientation.HORIZONTAL, MIN_MASK_SIZE, MAX_MASK_SIZE, 5
+        )
+        self.screencast_mask_size_scale.set_draw_value(True)
+        self.screencast_mask_size_scale.set_digits(0)
+        self.screencast_mask_size_scale.connect("value-changed", self._on_dual_mask_size)
+        box.append(
+            self._row(
+                _('Размер маски фронтальной камеры, %'),
+                self.screencast_mask_size_scale,
+                expand=True,
+            )
+        )
+
+        # --- запись и файлы -----------------------------------------------
+        box.append(self._section(_('Запись и файлы')))
         self.codec_dropdown = dropdown(
             [_('Автоматически (по профилю)'), "H.264", "H.265 (HEVC)", "VP9", "AV1"]
         )
@@ -177,6 +408,17 @@ class SettingsWindow(Gtk.Window):
         self.encoder_status = Gtk.Label(xalign=0, wrap=True)
         self.encoder_status.add_css_class("hint")
         box.append(self.encoder_status)
+
+        folder_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.folder_label = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
+        folder_row.append(self.folder_label)
+        self.choose_folder_button = Gtk.Button(label=_('Выбрать…'))
+        self.choose_folder_button.connect("clicked", self._on_choose_folder)
+        folder_row.append(self.choose_folder_button)
+        self.open_folder_button = Gtk.Button(label=_('Открыть папку'))
+        self.open_folder_button.connect("clicked", self._on_open_folder)
+        folder_row.append(self.open_folder_button)
+        box.append(folder_row)
 
         # --- звук ---------------------------------------------------------
         box.append(self._section(_('Звук')))
@@ -216,7 +458,10 @@ class SettingsWindow(Gtk.Window):
         box.append(self.audio_hint)
 
         # --- эффекты ------------------------------------------------------
-        box.append(self._section(_('Эффекты изображения')))
+        box.append(self._section(_('Эффекты')))
+        self.effects_camera_dropdown = dropdown(["—"])
+        self.effects_camera_dropdown.connect("notify::selected", self._on_effects_camera)
+        box.append(self._row(_('Камера для эффектов'), self.effects_camera_dropdown))
         self.blur_enabled = Gtk.Switch()
         self.blur_enabled.connect("notify::active", self._on_blur_enabled)
         box.append(self._row(_('Размытие фона'), self.blur_enabled))
@@ -240,22 +485,6 @@ class SettingsWindow(Gtk.Window):
         self.blur_status = Gtk.Label(xalign=0, wrap=True)
         self.blur_status.add_css_class("hint")
         box.append(self.blur_status)
-
-        # --- файлы --------------------------------------------------------
-        box.append(self._section(_('Файлы')))
-        folder_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self.folder_label = Gtk.Label(xalign=0, hexpand=True, ellipsize=3)
-        folder_row.append(self.folder_label)
-        self.choose_folder_button = Gtk.Button(label=_('Выбрать…'))
-        self.choose_folder_button.connect("clicked", self._on_choose_folder)
-        folder_row.append(self.choose_folder_button)
-        box.append(folder_row)
-
-        box.append(self._section(_('Диагностика')))
-        self.show_stream_info = Gtk.Switch()
-        self.show_stream_info.set_tooltip_text(_('Показывать техническую информацию о потоке в главном окне'))
-        self.show_stream_info.connect("notify::active", self._on_show_stream_info)
-        box.append(self._row(_('Показывать информацию о потоке'), self.show_stream_info))
 
         # --- о приложении -------------------------------------------------
         box.append(self._section(_('О приложении')))
@@ -346,6 +575,14 @@ class SettingsWindow(Gtk.Window):
         if self._profile_idle_id:
             GLib.source_remove(self._profile_idle_id)
             self._profile_idle_id = 0
+        self._pending_dual_action = None
+        if self._dual_action_idle_id:
+            GLib.source_remove(self._dual_action_idle_id)
+            self._dual_action_idle_id = 0
+        self._pending_mask_size = None
+        if self._mask_size_timeout_id:
+            GLib.source_remove(self._mask_size_timeout_id)
+            self._mask_size_timeout_id = 0
         listener = getattr(self, "_language_listener", None)
         if listener is not None:
             unregister_listener(listener)
@@ -381,6 +618,7 @@ class SettingsWindow(Gtk.Window):
         self.language_hint.set_text(_('Изменение языка применяется сразу.'))
         self.theme_hint.set_text(_('Изменение темы применяется сразу.'))
         self.choose_folder_button.set_label(_('Выбрать…'))
+        self.open_folder_button.set_label(_('Открыть папку'))
         self.show_stream_info.set_tooltip_text(
             _('Показывать техническую информацию о потоке в главном окне')
         )
@@ -451,6 +689,10 @@ class SettingsWindow(Gtk.Window):
                 if auto:
                     status += _('; автофокус включён — ручная регулировка недоступна')
                 self.focus_status.set_text(status)
+            if camera is not None and getattr(camera, "is_screen", False):
+                self.focus_auto.set_sensitive(False)
+                self.focus_scale.set_sensitive(False)
+                self.focus_status.set_text(_('Для трансляции экрана фокус недоступен.'))
 
             profile_labels = [profile_title(key) for key in PROFILE_ORDER]
             profile_model = self.profile_dropdown.get_model()
@@ -492,6 +734,10 @@ class SettingsWindow(Gtk.Window):
             self.language_effective_label.set_text(
                 _('Фактический язык: {}').format(native)
             )
+            current_minimal = bool(getattr(main, "_minimal", config.minimal_mode))
+            self.minimal_mode.set_active(current_minimal)
+            self.minimal_percent_scale.set_value(float(config.minimal_window_percent))
+            self._update_minimal_hint(config)
             self.bitrate_spin.set_value(config.bitrate_kbps)
             self.audio_bitrate_spin.set_value(config.audio_bitrate_kbps)
 
@@ -540,30 +786,414 @@ class SettingsWindow(Gtk.Window):
 
             self.show_stream_info.set_active(bool(config.show_stream_info))
             self.show_stream_info.set_sensitive(True)
-            self.blur_enabled.set_active(config.blur_enabled)
-            self.blur_scale.set_value(config.blur_strength)
-            self.blur_softness.set_value(config.blur_softness)
-            self.blur_quality.set_selected(
-                {"high": 0, "balanced": 1, "performance": 2}.get(config.blur_quality, 1)
-            )
-            available, message = main.blur_status()
-            self.blur_enabled.set_sensitive(available or config.blur_enabled)
-            self.blur_scale.set_sensitive(available)
-            self.blur_softness.set_sensitive(available)
-            self.blur_quality.set_sensitive(available)
-            if available:
-                text = _('Доступно: {}').format(message)
-            else:
-                text = _('Недоступно: {}').format(message)
-                if config.blur_enabled:
-                    text += _('. Настройка сохранена, но эффект не применён: компоненты размытия недоступны.')
-                else:
-                    text += _('. Установите OpenCV/ONNX Runtime или используйте сборку с vendor-зависимостями.')
-            self.blur_status.set_text(text)
+            self._refresh_effects(config)
 
+            self._refresh_dual(config)
+            self._refresh_screencast(config)
+            self._refresh_mode_quality(config)
             self.folder_label.set_text(config.output_dir)
         finally:
             self._updating = False
+
+    def _update_minimal_hint(self, config: Config | None = None) -> None:
+        if config is None:
+            config = self.main.config
+        target = None
+        getter = getattr(self.main, "minimal_window_target", None)
+        if callable(getter):
+            try:
+                target = getter()
+            except Exception:  # noqa: BLE001
+                target = None
+        if target is None:
+            target = minimal_window_size(config.minimal_window_percent, 1920, 1080)
+        self.minimal_hint.set_text(
+            _('Окно: {}×{} ({}% от экрана)').format(
+                target.width, target.height, config.minimal_window_percent
+            )
+        )
+
+    def _refresh_effects(self, config: Config) -> None:
+        main = self.main
+        cameras = list(getattr(main, "cameras", []) or [])
+        if not cameras and getattr(main, "camera", None) is not None:
+            cameras = [main.camera]
+        target_id = None
+        getter = getattr(main, "effects_camera_id", None)
+        if callable(getter):
+            try:
+                target_id = getter()
+            except Exception:  # noqa: BLE001
+                target_id = None
+        if target_id is None:
+            camera = getattr(main, "camera", None)
+            if camera is not None:
+                target_id = camera.id
+            elif cameras:
+                target_id = cameras[0].id
+        self._effects_camera_ids = [item.id for item in cameras]
+        labels = [_shorten_label(item.label, 28) for item in cameras] or ["—"]
+        self.effects_camera_dropdown.set_model(Gtk.StringList.new(labels))
+        try:
+            selected_index = self._effects_camera_ids.index(target_id)
+        except ValueError:
+            selected_index = 0
+        self.effects_camera_dropdown.set_selected(selected_index if cameras else 0)
+
+        editable = not (
+            getattr(main, "recording", False) or getattr(main, "_busy", False)
+        )
+        self.effects_camera_dropdown.set_sensitive(bool(cameras) and editable)
+
+        snapshot = None
+        snapshot_getter = getattr(main, "effects_snapshot", None)
+        if callable(snapshot_getter):
+            try:
+                snapshot = snapshot_getter(target_id)
+            except Exception:  # noqa: BLE001
+                snapshot = None
+        blur_enabled = bool(getattr(snapshot, "blur_enabled", config.blur_enabled))
+        blur_strength = int(getattr(snapshot, "blur_strength", config.blur_strength))
+        blur_softness = int(getattr(snapshot, "blur_softness", config.blur_softness))
+        blur_quality = str(getattr(snapshot, "blur_quality", config.blur_quality))
+
+        self.blur_enabled.set_active(blur_enabled)
+        self.blur_scale.set_value(float(blur_strength))
+        self.blur_softness.set_value(float(blur_softness))
+        self.blur_quality.set_selected(
+            {"high": 0, "balanced": 1, "performance": 2}.get(blur_quality, 1)
+        )
+        available, message = main.blur_status()
+        self.blur_enabled.set_sensitive((available or blur_enabled) and editable)
+        self.blur_scale.set_sensitive(available and editable)
+        self.blur_softness.set_sensitive(available and editable)
+        self.blur_quality.set_sensitive(available and editable)
+        if available:
+            text = _('Доступно: {}').format(message)
+        else:
+            text = _('Недоступно: {}').format(message)
+            if blur_enabled:
+                text += _('. Настройка сохранена, но эффект не применён: компоненты размытия недоступны.')
+            else:
+                text += _('. Установите OpenCV/ONNX Runtime или используйте сборку с vendor-зависимостями.')
+        if target_id is not None and cameras:
+            selected_camera = next((item for item in cameras if item.id == target_id), None)
+            if selected_camera is not None:
+                text = _('{}: {}').format(selected_camera.name, text)
+        self.blur_status.set_text(text)
+
+    def _current_blur_enabled(self) -> bool:
+        getter = getattr(self.main, "effects_snapshot", None)
+        if callable(getter):
+            try:
+                snapshot = getter()
+            except Exception:  # noqa: BLE001
+                snapshot = None
+            if snapshot is not None:
+                return bool(getattr(snapshot, "blur_enabled", False))
+        return bool(getattr(self.main.config, "blur_enabled", False))
+
+    def _refresh_dual(self, config: Config) -> None:
+        main = self.main
+        cameras = list(getattr(main, "cameras", []) or [])
+        available = len(cameras) >= 2
+        preview_busy = bool(
+            getattr(main, "_busy", False)
+            and getattr(main, "_busy_purpose", "") == "preview"
+        )
+        editable = not (
+            getattr(main, "recording", False)
+            or (getattr(main, "_busy", False) and not preview_busy)
+        )
+        selection = None
+        getter = getattr(main, "dual_cameras", None)
+        if callable(getter):
+            try:
+                selection = getter()
+            except Exception:  # noqa: BLE001
+                selection = None
+        if selection is None and available:
+            primary = next(
+                (item for item in cameras if item.matches(config.dual_primary_camera)),
+                None,
+            )
+            if primary is None:
+                current = getattr(main, "camera", None)
+                primary = next(
+                    (item for item in cameras if current is not None and item.id == current.id),
+                    None,
+                )
+            if primary is None:
+                primary = cameras[0]
+            front = next(
+                (
+                    item
+                    for item in cameras
+                    if item.id != primary.id and item.path != primary.path
+                ),
+                None,
+            )
+            selection = (primary, front) if front is not None else None
+
+        self._dual_camera_ids = [camera.id for camera in cameras]
+        labels = [_shorten_label(camera.label, 28) for camera in cameras] or ["—"]
+        primary_index = 0
+        front_index = 0
+        if selection is not None:
+            primary, front = selection
+            if primary.id in self._dual_camera_ids:
+                primary_index = self._dual_camera_ids.index(primary.id)
+            if front.id in self._dual_camera_ids:
+                front_index = self._dual_camera_ids.index(front.id)
+        self.dual_primary_dropdown.set_model(Gtk.StringList.new(labels))
+        self.dual_primary_dropdown.set_selected(primary_index if cameras else 0)
+        self.dual_front_dropdown.set_model(Gtk.StringList.new(labels))
+        self.dual_front_dropdown.set_selected(front_index if cameras else 0)
+        mask_labels_now = mask_labels() or ["—"]
+        position_labels_now = mask_position_labels() or ["—"]
+        mask = normalize_mask(config.front_mask)
+        mask_index = MASK_ORDER.index(mask) if mask in MASK_ORDER else 0
+        position = normalize_mask_position(config.front_mask_position)
+        position_index = (
+            MASK_POSITION_ORDER.index(position) if position in MASK_POSITION_ORDER else 0
+        )
+        mask_size_value = float(normalize_mask_size(config.front_mask_size))
+        for dropdown_widget in (
+            self.dual_mask_dropdown,
+            self.screencast_mask_dropdown,
+        ):
+            dropdown_widget.set_model(Gtk.StringList.new(mask_labels_now))
+            dropdown_widget.set_selected(mask_index)
+        for dropdown_widget in (
+            self.dual_position_dropdown,
+            self.screencast_position_dropdown,
+        ):
+            dropdown_widget.set_model(Gtk.StringList.new(position_labels_now))
+            dropdown_widget.set_selected(position_index)
+        self.dual_mask_size_scale.set_value(mask_size_value)
+        self.screencast_mask_size_scale.set_value(mask_size_value)
+
+        self.dual_enabled.set_active(bool(config.dual_camera_enabled))
+        self.dual_enabled.set_sensitive(available and editable)
+        for widget in (
+            self.dual_primary_dropdown,
+            self.dual_front_dropdown,
+            self.dual_mask_dropdown,
+            self.dual_position_dropdown,
+            self.dual_mask_size_scale,
+            self.screencast_mask_dropdown,
+            self.screencast_position_dropdown,
+            self.screencast_mask_size_scale,
+        ):
+            widget.set_sensitive(available and editable)
+
+        if not cameras:
+            self.dual_status.set_text(_('Камеры не найдены.'))
+        elif not available:
+            self.dual_status.set_text(
+                _('Для записи с двух камер подключите вторую камеру.')
+            )
+        elif config.dual_camera_enabled and selection is not None:
+            primary, front = selection
+            self.dual_status.set_text(
+                _('Основная: {}; фронтальная: {}.').format(primary.name, front.name)
+            )
+        else:
+            self.dual_status.set_text(
+                _('Доступно две камеры: включите режим и выберите основную и фронтальную.')
+            )
+
+    def _refresh_screencast(self, config: Config) -> None:
+        main = self.main
+        cameras = list(getattr(main, "cameras", []) or [])
+        preview_busy = bool(
+            getattr(main, "_busy", False)
+            and getattr(main, "_busy_purpose", "") == "preview"
+        )
+        editable = not (
+            getattr(main, "recording", False)
+            or (getattr(main, "_busy", False) and not preview_busy)
+        )
+        plan = getattr(main, "plan", None)
+        current_camera = getattr(main, "camera", None)
+        if current_camera is not None and getattr(current_camera, "is_screen", False) and plan is not None:
+            default_width, default_height = plan.width, plan.height
+            default_fps = plan.target_fps
+        else:
+            default_width, default_height = config.width, config.height
+            default_fps = config.fps
+
+        output_auto = (
+            config.screencast_output_width is None
+            or config.screencast_output_height is None
+        )
+        self.screencast_output_auto.set_active(output_auto)
+        self.screencast_output_auto.set_sensitive(editable)
+        self.screencast_output_width_spin.set_value(
+            float(config.screencast_output_width or default_width)
+        )
+        self.screencast_output_height_spin.set_value(
+            float(config.screencast_output_height or default_height)
+        )
+        self.screencast_output_width_spin.set_sensitive(editable and not output_auto)
+        self.screencast_output_height_spin.set_sensitive(editable and not output_auto)
+        output_fps_model = Gtk.StringList.new([_('Авто'), "24", "25", "30"])
+        self.screencast_output_fps_dropdown.set_model(output_fps_model)
+        fps_choice = config.screencast_output_fps or default_fps
+        fps_strings = ["", "24", "25", "30"]
+        fps_index = fps_strings.index(str(fps_choice)) if str(fps_choice) in fps_strings else 0
+        self.screencast_output_fps_dropdown.set_selected(fps_index)
+        self.screencast_output_fps_dropdown.set_sensitive(editable)
+
+        regular = [item for item in cameras if not getattr(item, "is_screen", False)]
+        if not regular and current_camera is not None and not getattr(current_camera, "is_screen", False):
+            regular = [current_camera]
+        self._screencast_camera_ids = [item.id for item in regular]
+        labels = [_shorten_label(item.label, 28) for item in regular] or ["—"]
+        self.screencast_camera_dropdown.set_model(Gtk.StringList.new(labels))
+        configured = config.dual_front_camera
+        selected_index = 0
+        for index, item in enumerate(regular):
+            if item.id == configured or (configured and item.matches(configured)):
+                selected_index = index
+                break
+        self.screencast_camera_dropdown.set_selected(selected_index if regular else 0)
+        selected_camera = regular[selected_index] if regular else None
+        modes = list(getattr(selected_camera, "modes", ()) or ())
+        self._screencast_camera_modes = modes
+        resolutions = sorted(
+            {(mode.width, mode.height) for mode in modes},
+            key=lambda pair: (pair[0] * pair[1], pair),
+        )
+        self._screencast_resolutions = resolutions
+        resolution_labels = [f"{width}×{height}" for width, height in resolutions] or ["—"]
+        self.screencast_camera_resolution_dropdown.set_model(
+            Gtk.StringList.new(resolution_labels)
+        )
+        camera_auto = (
+            config.screencast_camera_width is None
+            or config.screencast_camera_height is None
+        )
+        self.screencast_camera_auto.set_active(camera_auto)
+        resolution_index = 0
+        if not camera_auto:
+            requested = (config.screencast_camera_width, config.screencast_camera_height)
+            if requested in resolutions:
+                resolution_index = resolutions.index(requested)
+        self.screencast_camera_resolution_dropdown.set_selected(
+            resolution_index if resolutions else 0
+        )
+        chosen = resolutions[resolution_index] if resolutions else None
+        rates = sorted(
+            {
+                int(mode.fps)
+                for mode in modes
+                if chosen is not None
+                and mode.width == chosen[0]
+                and mode.height == chosen[1]
+            }
+        )
+        self._screencast_rates = rates
+        camera_fps_labels = [_('Авто')] + [str(rate) for rate in rates]
+        self.screencast_camera_fps_dropdown.set_model(
+            Gtk.StringList.new(camera_fps_labels)
+        )
+        camera_fps_index = 0
+        if config.screencast_camera_fps in rates:
+            camera_fps_index = 1 + rates.index(config.screencast_camera_fps)
+        self.screencast_camera_fps_dropdown.set_selected(camera_fps_index)
+
+        camera_enabled = bool(getattr(config, "screencast_camera_enabled", True))
+        self.screencast_camera_enabled.set_active(camera_enabled)
+        self.screencast_camera_enabled.set_sensitive(editable)
+        self.screencast_gif_export.set_active(
+            bool(getattr(config, "screencast_gif_export", False))
+        )
+        self.screencast_gif_export.set_sensitive(editable)
+        self.screencast_gif_fps_spin.set_value(
+            float(getattr(config, "screencast_gif_fps", 12))
+        )
+        self.screencast_gif_fps_spin.set_sensitive(
+            editable and bool(getattr(config, "screencast_gif_export", False))
+        )
+        self.screencast_countdown_spin.set_value(
+            float(getattr(config, "screencast_countdown_seconds", 3))
+        )
+        self.screencast_countdown_spin.set_sensitive(editable)
+        self.screencast_camera_dropdown.set_sensitive(
+            bool(regular) and editable and camera_enabled
+        )
+        self.screencast_camera_auto.set_sensitive(
+            bool(regular) and editable and camera_enabled
+        )
+        self.screencast_camera_resolution_dropdown.set_sensitive(
+            bool(regular) and editable and camera_enabled and not camera_auto
+        )
+        self.screencast_camera_fps_dropdown.set_sensitive(
+            bool(regular) and editable and camera_enabled
+        )
+        for mask_widget in (
+            self.screencast_mask_dropdown,
+            self.screencast_position_dropdown,
+            self.screencast_mask_size_scale,
+        ):
+            mask_widget.set_sensitive(
+                bool(getattr(main, "cameras", [])) and editable and camera_enabled
+            )
+
+        screen = None
+        getter = getattr(main, "_screen_camera", None)
+        if callable(getter):
+            try:
+                screen = getter()
+            except Exception:  # noqa: BLE001
+                screen = None
+        if screen is None:
+            screen = next(
+                (item for item in cameras if getattr(item, "is_screen", False)),
+                None,
+            )
+        if screen is None:
+            self.screencast_status.set_text(
+                _('Источник экрана не найден. Скринкаст недоступен.')
+            )
+        else:
+            out_width = config.screencast_output_width or default_width
+            out_height = config.screencast_output_height or default_height
+            out_fps = config.screencast_output_fps or default_fps
+            if not camera_enabled:
+                camera_name = _('отключена')
+                camera_desc = _('только экран')
+            else:
+                camera_name = selected_camera.name if selected_camera is not None else _('не выбрана')
+                if config.screencast_camera_width and config.screencast_camera_height:
+                    camera_desc = f"{config.screencast_camera_width}×{config.screencast_camera_height}"
+                else:
+                    camera_desc = _('авто по размеру рамки')
+            self.screencast_status.set_text(
+                _('Экран: {}×{}@{}; камера в углу: {} ({}).').format(
+                    out_width, out_height, out_fps, camera_name, camera_desc
+                )
+            )
+        self.screencast_hint.set_text(
+            _('Для скринкаста разрешение камеры задаёт только её поток; общий битрейт записи не меняется.')
+        )
+
+    def _refresh_mode_quality(self, config: Config) -> None:
+        for mode_key, profile_widget, bitrate_widget in (
+            ("dual", self.dual_profile_dropdown, self.dual_bitrate_spin),
+            ("screencast", self.screencast_profile_dropdown, self.screencast_bitrate_spin),
+        ):
+            stored = config.mode_profile_for(mode_key)
+            kind = normalize_profile(stored.kind if stored is not None else config.profile)
+            profile_widget.set_model(
+                Gtk.StringList.new([profile_title(key) for key in PROFILE_ORDER])
+            )
+            index = PROFILE_ORDER.index(kind) if kind in PROFILE_ORDER else 1
+            profile_widget.set_selected(index)
+            bitrate_widget.set_value(
+                float(stored.bitrate_kbps if stored is not None else config.bitrate_kbps)
+            )
 
     def _refresh_compatibility(self, config: Config) -> None:
         profile = normalize_profile(config.profile)
@@ -757,6 +1387,138 @@ class SettingsWindow(Gtk.Window):
         )
 
     # ---------------------------------------------------------------- callbacks
+    def _on_minimal_mode(self, switch: Gtk.Switch, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        active = bool(switch.get_active())
+        setter = getattr(self.main, "set_minimal", None)
+        if callable(setter):
+            setter(active)
+        else:
+            self.main.config.minimal_mode = active
+        if not getattr(self.main, "_busy", False):
+            self.refresh()
+
+    def _on_minimal_percent(self, scale: Gtk.Scale) -> None:
+        if self._updating or self._disposed:
+            return
+        value = int(round(scale.get_value()))
+        setter = getattr(self.main, "set_minimal_window_percent", None)
+        if callable(setter):
+            setter(value)
+        else:
+            self.main.config.minimal_window_percent = value
+            self._update_minimal_hint(self.main.config)
+
+    def _on_dual_enabled(self, switch: Gtk.Switch, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        active = bool(switch.get_active())
+        setter = getattr(self.main, "set_dual_camera_enabled", None)
+        accepted = True
+        if callable(setter):
+            accepted = bool(setter(active))
+        else:
+            if active and len(getattr(self.main, "cameras", []) or []) < 2:
+                accepted = False
+            else:
+                self.main.config.dual_camera_enabled = active
+        if not accepted:
+            self._updating = True
+            switch.set_active(bool(getattr(self.main.config, "dual_camera_enabled", False)))
+            self._updating = False
+        if not getattr(self.main, "_busy", False):
+            self.refresh()
+
+    def _queue_dual_action(self, kind: str, value: str) -> None:
+        if self._updating or self._disposed:
+            return
+        # Не меняем модель и выбранный пункт того же Gtk.DropDown внутри его
+        # notify::selected: пересборка модели в этом обработчике блокирует
+        # главный цикл GTK. Применяем выбор отложенно.
+        self._pending_dual_action = (kind, value)
+        if not self._dual_action_idle_id:
+            self._dual_action_idle_id = GLib.idle_add(self._apply_pending_dual_action)
+
+    def _apply_pending_dual_action(self) -> bool:
+        self._dual_action_idle_id = 0
+        pending = self._pending_dual_action
+        self._pending_dual_action = None
+        if self._disposed or pending is None:
+            return False
+        kind, value = pending
+        setters = {
+            "primary": "set_dual_primary_camera",
+            "front": "set_dual_front_camera",
+            "mask": "set_front_mask",
+            "position": "set_front_mask_position",
+        }
+        setter = getattr(self.main, setters[kind], None)
+        accepted = True
+        if callable(setter):
+            accepted = setter(value)
+        else:
+            if kind == "primary":
+                self.main.config.dual_primary_camera = value
+            elif kind == "front":
+                self.main.config.dual_front_camera = value
+            elif kind == "mask":
+                self.main.config.front_mask = value
+            else:
+                self.main.config.front_mask_position = value
+        if not accepted or not getattr(self.main, "_busy", False):
+            self.refresh()
+        return False
+
+    def _on_dual_primary(self, widget: Gtk.DropDown, _param) -> None:
+        index = widget.get_selected()
+        if not (0 <= index < len(self._dual_camera_ids)):
+            return
+        self._queue_dual_action("primary", self._dual_camera_ids[index])
+
+    def _on_dual_front(self, widget: Gtk.DropDown, _param) -> None:
+        index = widget.get_selected()
+        if not (0 <= index < len(self._dual_camera_ids)):
+            return
+        self._queue_dual_action("front", self._dual_camera_ids[index])
+
+    def _on_dual_mask(self, widget: Gtk.DropDown, _param) -> None:
+        index = widget.get_selected()
+        if not (0 <= index < len(MASK_ORDER)):
+            return
+        self._queue_dual_action("mask", MASK_ORDER[index])
+
+    def _on_dual_position(self, widget: Gtk.DropDown, _param) -> None:
+        index = widget.get_selected()
+        if not (0 <= index < len(MASK_POSITION_ORDER)):
+            return
+        self._queue_dual_action("position", MASK_POSITION_ORDER[index])
+
+    def _on_dual_mask_size(self, scale: Gtk.Scale) -> None:
+        if self._updating or self._disposed:
+            return
+        value = normalize_mask_size(scale.get_value())
+        self._pending_mask_size = value
+        if self._mask_size_timeout_id:
+            GLib.source_remove(self._mask_size_timeout_id)
+        self._mask_size_timeout_id = GLib.timeout_add(150, self._apply_pending_mask_size)
+
+    def _apply_pending_mask_size(self) -> bool:
+        self._mask_size_timeout_id = 0
+        value = self._pending_mask_size
+        self._pending_mask_size = None
+        if self._disposed or value is None:
+            return False
+        setter = getattr(self.main, "set_front_mask_size", None)
+        accepted = True
+        if callable(setter):
+            accepted = setter(value)
+        else:
+            self.main.config.front_mask_size = value
+        if not accepted or not getattr(self.main, "_busy", False):
+            self.refresh()
+        return False
+
     def _on_focus_auto(self, switch: Gtk.Switch, _param) -> None:
         if self._updating or self._disposed:
             return
@@ -1006,12 +1768,252 @@ class SettingsWindow(Gtk.Window):
         self.main.set_show_stream_info(bool(switch.get_active()))
         self.refresh()
 
+    def _on_open_folder(self, _button: Gtk.Button) -> None:
+        if self._updating or self._disposed:
+            return
+        opener = getattr(self.main, "open_output_folder", None)
+        if callable(opener):
+            opener()
+            return
+        log.warning("открытие папки сохранения недоступно в текущем интерфейсе")
+
+    def _selected_screencast_output_fps(self) -> int | None:
+        model = self.screencast_output_fps_dropdown.get_model()
+        index = self.screencast_output_fps_dropdown.get_selected()
+        if model is None or index < 0 or index >= model.get_n_items():
+            return None
+        text = model.get_string(index)
+        try:
+            return int(text)
+        except (TypeError, ValueError):
+            return None
+
+    def _selected_screencast_resolution(self) -> tuple[int, int] | None:
+        index = self.screencast_camera_resolution_dropdown.get_selected()
+        if 0 <= index < len(self._screencast_resolutions):
+            return self._screencast_resolutions[index]
+        return None
+
+    def _selected_screencast_camera_fps(self) -> int | None:
+        model = self.screencast_camera_fps_dropdown.get_model()
+        index = self.screencast_camera_fps_dropdown.get_selected()
+        if model is None or index <= 0 or index >= model.get_n_items():
+            return None
+        try:
+            return int(model.get_string(index))
+        except (TypeError, ValueError):
+            return None
+
+    def _apply_screencast_output(
+        self, width: int | None, height: int | None, fps: int | None
+    ) -> None:
+        if self._disposed:
+            return
+        setter = getattr(self.main, "set_screencast_output_resolution", None)
+        accepted = True
+        if callable(setter):
+            accepted = bool(setter(width, height, fps))
+        else:
+            config = self.main.config
+            config.screencast_output_width = width
+            config.screencast_output_height = height
+            config.screencast_output_fps = fps
+        if not accepted or not getattr(self.main, "_busy", False):
+            self.refresh()
+
+    def _on_screencast_output_auto(self, switch: Gtk.Switch, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        auto = bool(switch.get_active())
+        self.screencast_output_width_spin.set_sensitive(not auto)
+        self.screencast_output_height_spin.set_sensitive(not auto)
+        if auto:
+            self._apply_screencast_output(
+                None, None, self._selected_screencast_output_fps()
+            )
+        else:
+            self._apply_screencast_output(
+                int(self.screencast_output_width_spin.get_value()),
+                int(self.screencast_output_height_spin.get_value()),
+                self._selected_screencast_output_fps(),
+            )
+
+    def _on_screencast_output_changed(self, _widget, _param=None) -> None:
+        if self._updating or self._disposed:
+            return
+        auto = bool(self.screencast_output_auto.get_active())
+        fps = self._selected_screencast_output_fps()
+        if auto:
+            if _widget is self.screencast_output_fps_dropdown:
+                self._apply_screencast_output(None, None, fps)
+            return
+        self._apply_screencast_output(
+            int(self.screencast_output_width_spin.get_value()),
+            int(self.screencast_output_height_spin.get_value()),
+            fps,
+        )
+
+    def _on_screencast_camera(self, widget: Gtk.DropDown, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        index = widget.get_selected()
+        if not (0 <= index < len(self._screencast_camera_ids)):
+            return
+        camera_id = self._screencast_camera_ids[index]
+        setter = getattr(self.main, "set_dual_front_camera", None)
+        accepted = True
+        if callable(setter):
+            accepted = bool(setter(camera_id))
+        else:
+            self.main.config.dual_front_camera = camera_id
+        if not accepted or not getattr(self.main, "_busy", False):
+            self.refresh()
+
+    def _apply_screencast_camera(
+        self, width: int | None, height: int | None, fps: int | None
+    ) -> None:
+        if self._disposed:
+            return
+        setter = getattr(self.main, "set_screencast_camera_resolution", None)
+        accepted = True
+        if callable(setter):
+            accepted = bool(setter(width, height, fps))
+        else:
+            config = self.main.config
+            config.screencast_camera_width = width
+            config.screencast_camera_height = height
+            config.screencast_camera_fps = fps
+        if not accepted or not getattr(self.main, "_busy", False):
+            self.refresh()
+
+    def _on_screencast_camera_auto(self, switch: Gtk.Switch, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        auto = bool(switch.get_active())
+        self.screencast_camera_resolution_dropdown.set_sensitive(not auto)
+        fps = self._selected_screencast_camera_fps()
+        if auto:
+            self._apply_screencast_camera(None, None, fps)
+            return
+        resolution = self._selected_screencast_resolution()
+        if resolution is None:
+            self.refresh()
+            return
+        self._apply_screencast_camera(resolution[0], resolution[1], fps)
+
+    def _on_screencast_camera_resolution(self, _widget, _param=None) -> None:
+        if self._updating or self._disposed:
+            return
+        fps = self._selected_screencast_camera_fps()
+        if self.screencast_camera_auto.get_active():
+            if _widget is self.screencast_camera_fps_dropdown:
+                self._apply_screencast_camera(None, None, fps)
+            return
+        resolution = self._selected_screencast_resolution()
+        if resolution is not None:
+            self._apply_screencast_camera(resolution[0], resolution[1], fps)
+
+    def _on_screencast_camera_enabled(self, switch: Gtk.Switch, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        enabled = bool(switch.get_active())
+        setter = getattr(self.main, "set_screencast_camera_enabled", None)
+        accepted = True
+        if callable(setter):
+            accepted = bool(setter(enabled))
+        else:
+            self.main.config.screencast_camera_enabled = enabled
+        if not accepted:
+            self._updating = True
+            switch.set_active(
+                bool(getattr(self.main.config, "screencast_camera_enabled", True))
+            )
+            self._updating = False
+        self.refresh()
+
+    def _on_screencast_gif_export(self, switch: Gtk.Switch, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        enabled = bool(switch.get_active())
+        self.screencast_gif_fps_spin.set_sensitive(enabled)
+        setter = getattr(self.main, "set_screencast_gif_export", None)
+        if callable(setter):
+            setter(enabled, int(self.screencast_gif_fps_spin.get_value()))
+        else:
+            self.main.config.screencast_gif_export = enabled
+        self.refresh()
+
+    def _on_screencast_gif_fps(self, spin: Gtk.SpinButton) -> None:
+        if self._updating or self._disposed:
+            return
+        setter = getattr(self.main, "set_screencast_gif_fps", None)
+        if callable(setter):
+            setter(int(spin.get_value()))
+        else:
+            self.main.config.screencast_gif_fps = int(spin.get_value())
+            self.refresh()
+
+    def _on_screencast_countdown(self, spin: Gtk.SpinButton) -> None:
+        if self._updating or self._disposed:
+            return
+        setter = getattr(self.main, "set_screencast_countdown_seconds", None)
+        if callable(setter):
+            setter(int(spin.get_value()))
+        else:
+            self.main.config.screencast_countdown_seconds = int(spin.get_value())
+            self.refresh()
+
+    def _on_mode_profile(self, mode_key: str, widget: Gtk.DropDown, _param=None) -> None:
+        if self._updating or self._disposed:
+            return
+        index = widget.get_selected()
+        if not (0 <= index < len(PROFILE_ORDER)):
+            return
+        setter = getattr(self.main, "set_mode_quality", None)
+        if callable(setter):
+            setter(mode_key, kind=PROFILE_ORDER[index])
+        else:
+            self.main.config.profile = PROFILE_ORDER[index]
+        if not getattr(self.main, "_busy", False):
+            self.refresh()
+
+    def _on_mode_bitrate(self, mode_key: str, spin: Gtk.SpinButton) -> None:
+        if self._updating or self._disposed:
+            return
+        setter = getattr(self.main, "set_mode_quality", None)
+        if callable(setter):
+            setter(mode_key, bitrate=int(spin.get_value()))
+        else:
+            self.main.config.bitrate_kbps = int(spin.get_value())
+        if not getattr(self.main, "_busy", False):
+            self.refresh()
+
+    def _on_effects_camera(self, widget: Gtk.DropDown, _param) -> None:
+        if self._updating or self._disposed:
+            return
+        index = widget.get_selected()
+        if not (0 <= index < len(self._effects_camera_ids)):
+            return
+        # Не меняем модель и состояние этого же DropDown внутри notify::selected:
+        # это приводит к блокировке GTK main loop.
+        GLib.idle_add(self._apply_effects_camera_selection, self._effects_camera_ids[index])
+
+    def _apply_effects_camera_selection(self, camera_id: str) -> bool:
+        if self._disposed:
+            return False
+        setter = getattr(self.main, "set_effects_camera", None)
+        if callable(setter):
+            setter(camera_id)
+        if not self._disposed and not getattr(self.main, "_busy", False):
+            self.refresh()
+        return False
+
     def _on_blur_enabled(self, switch: Gtk.Switch, _param) -> None:
         if self._updating or self._disposed:
             return
         if not self.main.set_blur_enabled(switch.get_active()):
             self._updating = True
-            switch.set_active(self.main.config.blur_enabled)
+            switch.set_active(self._current_blur_enabled())
             self._updating = False
 
     def _on_blur_strength(self, scale: Gtk.Scale) -> None:

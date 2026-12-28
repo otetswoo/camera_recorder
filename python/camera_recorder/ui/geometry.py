@@ -8,6 +8,11 @@ ADAPTIVE_THRESHOLDS = (("large", 960), ("medium", 700), ("compact", 480))
 ADAPTIVE_HEIGHT_THRESHOLDS = (("large", 560), ("medium", 400), ("compact", 250))
 MIN_WINDOW_WIDTH = 320
 MIN_WINDOW_HEIGHT = 240
+MIN_MINIMAL_WIDTH = 56
+MIN_MINIMAL_HEIGHT = 32
+MIN_MINIMAL_PERCENT = 5
+MAX_MINIMAL_PERCENT = 100
+DEFAULT_MINIMAL_PERCENT = 40
 EDGE_DRAG_MARGIN = 10
 
 
@@ -100,3 +105,44 @@ def is_edge_position(x: float, y: float, width: int, height: int, margin: int = 
     if width <= 0 or height <= 0:
         return True
     return x < margin or y < margin or x > width - margin or y > height - margin
+
+
+def minimal_window_size(
+    percent: int | float,
+    screen_width: int,
+    screen_height: int,
+) -> WindowSize:
+    """Размер окна минимального режима в процентах от разрешения экрана.
+
+    Обе стороны масштабируются одним процентом, чтобы сохранять пропорции
+    экрана; слишком маленькие размеры ограничиваются разумным минимумом.
+    """
+    try:
+        pct = float(percent)
+    except (TypeError, ValueError):
+        pct = float(DEFAULT_MINIMAL_PERCENT)
+    pct = max(float(MIN_MINIMAL_PERCENT), min(float(MAX_MINIMAL_PERCENT), pct))
+    screen_w = max(1, int(screen_width or 1920))
+    screen_h = max(1, int(screen_height or 1080))
+    width = int(round(screen_w * pct / 100.0))
+    height = int(round(screen_h * pct / 100.0))
+    width = max(MIN_MINIMAL_WIDTH, min(screen_w, width))
+    height = max(MIN_MINIMAL_HEIGHT, min(screen_h, height))
+    if width > screen_w or height > screen_h:
+        scale = min(screen_w / width, screen_h / height)
+        width = max(1, int(width * scale))
+        height = max(1, int(height * scale))
+    return WindowSize(width, height, aspect_ratio(width, height), adaptive_state(width, height))
+
+
+def ui_scale_for_window(width: int, height: int, base_width: int = 1100, base_height: int = 720) -> float:
+    """Пропорциональный коэффициент интерфейса по размерам окна."""
+    try:
+        width = float(width)
+        height = float(height)
+    except (TypeError, ValueError):
+        return 1.0
+    if width <= 0 or height <= 0:
+        return 1.0
+    scale = min(width / max(1.0, base_width), height / max(1.0, base_height))
+    return max(0.5, min(1.0, scale))

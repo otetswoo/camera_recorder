@@ -74,7 +74,8 @@ class AudioLevelMonitor:
                 pipeline.set_state(Gst.State.NULL)
                 raise RuntimeError(_('Источник {} не поддерживает выбор устройства').format(factory))
             source.set_property("device", self.device.device)
-        source.set_property("do-timestamp", True)
+        if source.find_property("do-timestamp") is not None:
+            source.set_property("do-timestamp", True)
         convert = self._make("audioconvert", "monitor-convert")
         resample = self._make("audioresample", "monitor-resample")
         filter_ = self._make("capsfilter", "monitor-caps")
